@@ -105,48 +105,40 @@ def full_proj_transform(
 def project_points(
     xyz: torch.Tensor,
     camera: Camera,
+    in_front: bool = False,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """Project 3D world points into one camera.
 
     ``xyz`` is ``(K, 3)`` in the camera's world. The camera supplies
     ``full_proj_transform``, ``image_width``, and ``image_height``.
-    The return matches :func:`project_in_frustum`.
+    ``in_front`` selects the mask. ``False`` matches :func:`project_in_frustum`.
+    ``True`` matches :func:`project_in_front`.
     """
 
-    return project_in_frustum(xyz, camera.full_proj_transform, camera.image_width, camera.image_height)
-
-
-def project_points_in_front(
-    xyz: torch.Tensor,
-    camera: Camera,
-) -> Tuple[torch.Tensor, torch.Tensor]:
-    """Project 3D world points into one camera and test which lie in front of it.
-
-    The return matches :func:`project_in_front`.
-    """
-
-    return project_in_front(xyz, camera.full_proj_transform, camera.image_width, camera.image_height)
+    project_view = project_in_front if in_front else project_in_frustum
+    return project_view(xyz, camera.full_proj_transform, camera.image_width, camera.image_height)
 
 
 def project_frames(
     worlds: torch.Tensor,
     frames: Sequence[CameraDataset],
+    in_front: bool = False,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """Project posed world points into every camera of ``frames``.
 
     ``worlds`` is ``(F, N, 3)`` and ``frames`` is one camera dataset per frame.
     Every dataset has the same cameras in the same order.
-    Returns ``points`` ``(V, F, N, 2)`` pixels and ``in_frustum`` ``(V, F, N)`` bool.
-    ``in_frustum`` is whether each point is in front of that camera and inside the image.
+    ``in_front`` is forwarded to :func:`project_points`.
+    Returns ``points`` ``(V, F, N, 2)`` pixels and a ``(V, F, N)`` bool mask.
     """
 
     n_frames, n_points = len(frames), worlds.shape[1]
     n_views = len(frames[0])
     points = worlds.new_zeros((n_views, n_frames, n_points, 2))
-    in_frustum = torch.zeros((n_views, n_frames, n_points), dtype=torch.bool, device=worlds.device)
+    mask = torch.zeros((n_views, n_frames, n_points), dtype=torch.bool, device=worlds.device)
     for frame_index, dataset in enumerate(frames):
         for view_index in range(n_views):
-            uv, view_in_frustum = project_points(worlds[frame_index], dataset[view_index])
+            uv, flag = project_points(worlds[frame_index], dataset[view_index], in_front)
             points[view_index, frame_index] = uv
-            in_frustum[view_index, frame_index] = view_in_frustum
-    return points, in_frustum
+            mask[view_index, frame_index] = flag
+    return points, mask
