@@ -29,7 +29,7 @@ def project_uvz(
     return uv, p_hom[:, -1]
 
 
-def project(
+def project_in_frustum(
     xyz: torch.Tensor,
     full_proj_transform: torch.Tensor,
     image_width: int,
@@ -50,6 +50,22 @@ def project(
         & (uv[:, 1] <= image_height - 1)
     )
     return uv, in_frustum
+
+
+def project_in_front(
+    xyz: torch.Tensor,
+    full_proj_transform: torch.Tensor,
+    image_width: int,
+    image_height: int,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Project ``(K, 3)`` world points and test which lie in front of the camera.
+
+    Returns ``(uv, in_front)``. ``in_front`` is true when camera-space depth is positive.
+    A pixel outside the image stays true.
+    """
+
+    uv, z = project_uvz(xyz, full_proj_transform, image_width, image_height)
+    return uv, z > 0
 
 
 def full_proj_transform(
@@ -94,9 +110,22 @@ def project_points(
 
     ``xyz`` is ``(K, 3)`` in the camera's world. The camera supplies
     ``full_proj_transform``, ``image_width``, and ``image_height``.
+    The return matches :func:`project_in_frustum`.
     """
 
-    return project(xyz, camera.full_proj_transform, camera.image_width, camera.image_height)
+    return project_in_frustum(xyz, camera.full_proj_transform, camera.image_width, camera.image_height)
+
+
+def project_points_in_front(
+    xyz: torch.Tensor,
+    camera: Camera,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Project 3D world points into one camera and test which lie in front of it.
+
+    The return matches :func:`project_in_front`.
+    """
+
+    return project_in_front(xyz, camera.full_proj_transform, camera.image_width, camera.image_height)
 
 
 def project_frames(

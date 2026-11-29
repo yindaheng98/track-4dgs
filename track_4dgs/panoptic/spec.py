@@ -9,7 +9,7 @@ import numpy as np
 import torch
 from ..dexycb.trajectory import query_and_tracks_from_trajectories
 from ..tracker import Query, Track
-from ..utils import full_proj_transform, opencv_undistort_grid, project, selected_frame_indices
+from ..utils import full_proj_transform, opencv_undistort_grid, project_in_frustum, selected_frame_indices
 from .body import sample_body_surface
 from .frame import PanopticCameraSpec, PanopticFrame, PanopticFrames
 
@@ -217,7 +217,7 @@ def load_body_tracks(
             camera.width, camera.height, camera.rotation, camera.translation,
         )
         for frame_index in range(num_frames):
-            uv, in_frustum = project(xyz[frame_index], full_proj, camera.width, camera.height)
+            uv, in_frustum = project_in_frustum(xyz[frame_index], full_proj, camera.width, camera.height)
             seen = present[frame_index]
             points[view_index, frame_index, seen] = uv[seen]
             valid[view_index, frame_index, seen] = in_frustum[seen]
