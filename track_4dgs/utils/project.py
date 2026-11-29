@@ -8,7 +8,7 @@ from gaussian_splatting import Camera
 from gaussian_splatting.dataset import CameraDataset
 
 
-def project(
+def project_uvz(
     xyz: torch.Tensor,
     full_proj_transform: torch.Tensor,
     image_width: int,
@@ -16,23 +16,38 @@ def project(
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """Project ``(K, 3)`` world points with a world-to-clip matrix.
 
-    ``full_proj_transform`` is the 4x4 matrix stored on a camera. The return is
-    ``(uv, in_frustum)``: pixel coordinates and whether each point is in front
-    of the camera and inside the image.
+    ``full_proj_transform`` is the 4x4 matrix stored on a camera.
+    Returns ``(uv, z)``. ``z`` is camera-space depth and is positive in front of the camera.
     """
 
     p_hom = torch.cat([xyz, xyz.new_ones((xyz.shape[0], 1))], dim=1)
     p_hom = p_hom @ full_proj_transform
     p_w = 1.0 / (p_hom[:, -1:] + 1e-7)
     p_proj = p_hom[:, :-1] * p_w
-    W, H = image_width, image_height
-    uv = (p_proj[:, :2] + 1.0) * xyz.new_tensor([[W, H]]) * 0.5 - 0.5
+    wh = xyz.new_tensor([[image_width, image_height]])
+    uv = (p_proj[:, :2] + 1.0) * wh * 0.5 - 0.5
+    return uv, p_hom[:, -1]
+
+
+def project(
+    xyz: torch.Tensor,
+    full_proj_transform: torch.Tensor,
+    image_width: int,
+    image_height: int,
+) -> Tuple[torch.Tensor, torch.Tensor]:
+    """Project ``(K, 3)`` world points and test the image frustum.
+
+    Returns ``(uv, in_frustum)``. ``in_frustum`` is true when the point is in
+    front of the camera and the pixel lies inside the image.
+    """
+
+    uv, z = project_uvz(xyz, full_proj_transform, image_width, image_height)
     in_frustum = (
-        (p_hom[:, -1] > 0)
+        (z > 0)
         & (uv[:, 0] >= 0)
-        & (uv[:, 0] <= W - 1)
+        & (uv[:, 0] <= image_width - 1)
         & (uv[:, 1] >= 0)
-        & (uv[:, 1] <= H - 1)
+        & (uv[:, 1] <= image_height - 1)
     )
     return uv, in_frustum
 
