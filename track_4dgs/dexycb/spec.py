@@ -154,7 +154,7 @@ class DexYCBSpec:
                 frames, worlds, world_verts, scene_faces,
                 self.occlusion_eps, warp_device, ignore_face=binding.face,
             )
-            points, in_frustum = project_frames(worlds, frames)
+            points, in_front = project_frames(worlds, frames, in_front=True)
             n_views, n_frames, n_points, _ = points.shape
             confidence = points.new_ones((n_views, n_frames, n_points))
             tracks = [
@@ -162,7 +162,7 @@ class DexYCBSpec:
                     points=points[view_index],
                     visibility=visibility[view_index],
                     confidence=confidence[view_index],
-                    mask=in_frustum[view_index],
+                    mask=in_front[view_index],
                 )
                 for view_index in range(n_views)
             ]

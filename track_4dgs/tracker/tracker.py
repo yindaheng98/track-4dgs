@@ -182,7 +182,8 @@ class Track:
     threshold interpretation.
 
     ``mask`` is implementation-defined boolean validity for each point.
-    Mesh supervision stores the frustum test here: in front of the camera and inside the image.
+    Mesh supervision stores whether the point is in front of the camera.
+    A pixel outside the image stays valid. A point behind the camera is false.
     """
 
     points: torch.Tensor

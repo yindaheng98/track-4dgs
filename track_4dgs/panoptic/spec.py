@@ -182,7 +182,7 @@ def load_body_tracks(
     People are concatenated in id order, so point ``person * 19 + joint`` is
     the same joint in every view. A joint is invalid when its person is
     absent, its confidence is not positive, it is behind the camera, or the
-    pixel leaves the image. Pixels follow :func:`~track_4dgs.utils.project`,
+    pixel leaves the image. Pixels follow :func:`~track_4dgs.utils.project_in_frustum`,
     which is the OpenCV pixel minus one half.
     Result frame ``i`` is HD frame ``frame_indices[i]``, read from
     ``body3DScene_{frame_indices[i]:08d}.json``.
@@ -239,7 +239,7 @@ class PanopticSpec:
     same surface sampler as Harmony4D. The 19 body joints place those ribbons
     and are not tracks. A sample is kept when at least ``visible_cameras``
     cameras see it, then carried with that triangle.
-    Track visibility is occlusion. The mask is the frustum test.
+    Track visibility is occlusion. The mask is true when the point is in front of the camera.
     ``inward_distance`` and ``outward_distance`` move a sample along the
     ribbon normal, in meters. ``occlusion_eps`` is the occlusion tolerance in
     meters.
@@ -333,7 +333,7 @@ class PanopticSpec:
         frames = PanopticFrames(panoptic_frames)
         _, _, xyz = load_body_tracks(cameras, frame_indices, poses)
         people = xyz.shape[1] // BODY_JOINT_COUNT
-        points, visibility, in_frustum = sample_body_surface(
+        points, visibility, in_front = sample_body_surface(
             xyz[slots].view(len(slots), people, BODY_JOINT_COUNT, 3),
             frames,
             self.init_dataset_index,
@@ -353,7 +353,7 @@ class PanopticSpec:
         query, tracks = query_and_tracks_from_trajectories(
             points,
             visibility,
-            in_frustum,
+            in_front,
             [camera.width for camera in cameras],
             [camera.height for camera in cameras],
             start_indices,

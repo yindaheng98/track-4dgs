@@ -211,7 +211,7 @@ class Harmony4DSpec:
     Every track is a sample on the posed meshes in ``processed_data/smpl``.
     The checked COCO joints are not tracks.
     Vertices within 8 cm of either wrist are left out.
-    Track visibility is occlusion. The mask is the frustum test.
+    Track visibility is occlusion. The mask is true when the point is in front of the camera.
     ``smpl_faces`` is the local triangle file. When it cannot be loaded,
     ``smpl_faces_url`` is downloaded to that path.
     ``visible_cameras``, ``inward_distance``, and ``outward_distance`` are passed
@@ -307,7 +307,7 @@ class Harmony4DSpec:
                     pose_frame=pose_frame,
                 ))
         frames = [Harmony4DFrame(specs, device=device) for specs in camera_specs]
-        points, visibility, in_frustum = load_body_surface(
+        points, visibility, in_front = load_body_surface(
             self.sequence,
             indices,
             frames,
@@ -331,7 +331,7 @@ class Harmony4DSpec:
         query, tracks = query_and_tracks_from_trajectories(
             points,
             visibility,
-            in_frustum,
+            in_front,
             [view.width for view in views],
             [view.height for view in views],
             start_indices,

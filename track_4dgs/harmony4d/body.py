@@ -83,8 +83,8 @@ def load_body_surface(
     Vertices come from ``processed_data/smpl`` and are already posed. They are
     moved into the COLMAP world before sampling, so the cameras can be used as
     stored. The hand is removed with :func:`body_face_mask` on the query frame.
-    Returns pixels ``(V, D, N, 2)``, occlusion ``(V, D, N)``, and a frustum mask ``(V, D, N)``.
-    The mask is true when the projection is in front of the camera and inside the image.
+    Returns pixels ``(V, D, N, 2)``, occlusion ``(V, D, N)``, and a mask ``(V, D, N)``.
+    The mask is true when the point is in front of the camera. A pixel outside the image stays true.
     """
 
     faces = load_smpl_faces(faces_path, faces_url)
@@ -153,8 +153,8 @@ def sample_posed_surface(
     packed-triangle mask taken by :func:`~track_4dgs.blender.kernels.sample_near_surface`.
     A point is kept when at least ``visible_cameras`` cameras see it, then carried
     with that triangle.
-    Returns pixels ``(V, F, N, 2)``, occlusion ``(V, F, N)``, and a frustum mask ``(V, F, N)``.
-    The mask is true when the projection is in front of the camera and inside the image.
+    Returns pixels ``(V, F, N, 2)``, occlusion ``(V, F, N)``, and a mask ``(V, F, N)``.
+    The mask is true when the point is in front of the camera. A pixel outside the image stays true.
     """
 
     warp_device = str(verts[0].device)
@@ -175,5 +175,5 @@ def sample_posed_surface(
         visibility = project_visibility(
             frames, worlds, world_verts, scene_faces, occlusion_eps, warp_device, ignore_face=binding.face,
         )
-        points, in_frustum = project_frames(worlds, frames)
-    return points, visibility, in_frustum
+        points, in_front = project_frames(worlds, frames, in_front=True)
+    return points, visibility, in_front
