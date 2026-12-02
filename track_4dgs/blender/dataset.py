@@ -2,7 +2,7 @@
 
 from argparse import ArgumentParser, Namespace
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Optional
 
 import numpy as np
@@ -51,7 +51,8 @@ class BlenderScene:
     cap_angle: tuple[float, float]
     spacing: tuple[float, float]
     num_points: int
-    seed: int = 42
+    rng: np.random.Generator = field(default_factory=lambda: np.random.default_rng(42), compare=False, hash=False)
+    retries: int = 8
     visible_cameras: int = 0
     inward_distance: float = 0.0
     outward_distance: float = 0.0
@@ -65,6 +66,8 @@ class BlenderScene:
             raise ValueError("height, width, and focal must be positive")
         if self.inward_distance < 0 or self.outward_distance < 0:
             raise ValueError("inward and outward distances must be non-negative")
+        if self.retries < 1:
+            raise ValueError("retries must be positive")
         if self.init_dataset_index < 0:
             raise ValueError("--init-dataset-index must index one Blender frame")
         if self.frame_end is not None and self.frame_step is not None:
@@ -111,12 +114,13 @@ class BlenderScene:
 
         Returns one still per view for each exported frame.
         The view count may be smaller than ``n_cameras``.
+        The draw continues ``rng``.
         """
 
         frame_numbers = range(tracker.frame_start, tracker.frame_end + 1, tracker.frame_step)
         c2ws = sample_c2ws(
             self.n_cameras, self.center, self.radius, self.axis,
-            self.cap_angle, self.spacing, device, self.seed)
+            self.cap_angle, self.spacing, device, self.rng)
         cameras = [self.camera(c2ws[view_index], device) for view_index in range(int(c2ws.shape[0]))]
         return [
             [self.render_camera(cameras[view_index], c2ws[view_index], frame, device) for view_index in range(len(cameras))]
@@ -148,12 +152,21 @@ class BlenderScene:
         The bound triangle is not an occluder.
         Returns one :class:`~track_4dgs.tracker.tracker.Track` per view.
         ``confidence`` is one.
+        A ``ValueError`` from the camera or point sample draws another pose from ``rng``.
+        ``retries`` draws are tried. It defaults to 8.
+        The last ``ValueError`` is raised when every draw fails.
         """
 
         tracker = self.load_tracker(device)
         with torch.no_grad():
-            frames = self.sample_cameras(tracker, device)
-            query, binding = self.sample_points(tracker, frames)
+            for attempt in range(self.retries):
+                try:
+                    frames = self.sample_cameras(tracker, device)
+                    query, binding = self.sample_points(tracker, frames)
+                    break
+                except ValueError:
+                    if attempt + 1 == self.retries:
+                        raise
             worlds, world_verts, scene_faces, _face_owner = track_bind_points(
                 tracker.verts, tracker.faces, frames, binding,
             )
@@ -216,7 +229,8 @@ class BlenderDataset(AbstractLazyLoadDataset[BlenderScene], AbstractGroupArgsDat
         parser.add_argument("--cap-angle", type=float, nargs=2, default=(0.0, 90.0), metavar=("MIN", "MAX"), help="Band edges in degrees from the cap axis. 0 90 is the upper hemisphere when elevation is 90.")
         parser.add_argument("--spacing", type=float, nargs=2, default=(10.0, 45.0), metavar=("MIN", "MAX"), help="Angle in degrees between a camera and its nearest neighbor.")
         parser.add_argument("--num-points", default=256, type=int)
-        parser.add_argument("--seed", default=42, type=int, help="Seed for the camera poses. Defaults to 42.")
+        parser.add_argument("--seed", default=42, type=int, help="Seed for the camera-pose generator. Defaults to 42.")
+        parser.add_argument("--retries", default=8, type=int, help="How many camera draws to try when a pose does not leave enough points. Defaults to 8.")
         parser.add_argument("--visible-cameras", default=2, type=int, help="Keep a point only when at least this many cameras see it.")
         parser.add_argument("--inward-distance", default=0.0, type=float, help="How far points may move into the mesh along the face normal, in world units.")
         parser.add_argument("--outward-distance", default=0.0, type=float, help="How far points may move out of the mesh along the face normal, in world units.")
@@ -245,7 +259,8 @@ class BlenderDataset(AbstractLazyLoadDataset[BlenderScene], AbstractGroupArgsDat
             cap_angle=tuple(common_args.cap_angle),
             spacing=tuple(common_args.spacing),
             num_points=common_args.num_points,
-            seed=common_args.seed,
+            rng=np.random.default_rng(common_args.seed),
+            retries=common_args.retries,
             visible_cameras=common_args.visible_cameras,
             inward_distance=common_args.inward_distance,
             outward_distance=common_args.outward_distance,
