@@ -179,33 +179,40 @@ def load_body_tracks(
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Project the COCO-19 joints into every HD camera.
 
-    People are concatenated in id order, so point ``person * 19 + joint`` is
-    the same joint in every view. A joint is invalid when its person is
-    absent, its confidence is not positive, it is behind the camera, or the
-    pixel leaves the image. Pixels follow :func:`~track_4dgs.utils.project_in_frustum`,
-    which is the OpenCV pixel minus one half.
+    People are the ids listed in every requested frame with a positive-confidence
+    joint in each of them, concatenated in id order, so point ``person * 19 + joint``
+    is the same joint in every view. A person missing from any frame is omitted,
+    not filled with zeros. A joint is invalid when its confidence is not positive,
+    it is behind the camera, or the pixel leaves the image. Pixels follow
+    :func:`~track_4dgs.utils.project_in_frustum`, which is the OpenCV pixel
+    minus one half.
     Result frame ``i`` is HD frame ``frame_indices[i]``, read from
     ``body3DScene_{frame_indices[i]:08d}.json``.
     Returns pixels ``(V, F, N, 2)``, a bool mask ``(V, F, N)``, and the joint
     positions ``(F, N, 3)`` in meters.
+    Raises ``ValueError`` when the frames share nobody.
     """
 
     frames = [
         read_bodies(os.path.join(pose_dir, f"body3DScene_{frame_index:08d}.json"))
         for frame_index in frame_indices
     ]
-    num_frames = len(frame_indices)
-    person_ids = sorted({person_id for frame in frames for person_id in frame})
+    if not frames:
+        raise ValueError(f"{pose_dir} has no frames")
+    person_ids = sorted(
+        person_id
+        for person_id in {person_id for frame in frames for person_id in frame}
+        if all(person_id in frame and bool((frame[person_id][:, 3] > 0).any()) for frame in frames)
+    )
     if not person_ids:
-        raise FileNotFoundError(f"{pose_dir} has no bodies")
+        raise ValueError(f"{pose_dir} frames share no person")
+    num_frames = len(frames)
     n_points = len(person_ids) * BODY_JOINT_COUNT
-    xyz = torch.zeros((num_frames, n_points, 3))
-    present = torch.zeros((num_frames, n_points), dtype=torch.bool)
+    xyz = torch.empty((num_frames, n_points, 3))
+    present = torch.empty((num_frames, n_points), dtype=torch.bool)
     for frame_index, bodies in enumerate(frames):
         for person_index, person_id in enumerate(person_ids):
-            joints = bodies.get(person_id)
-            if joints is None:
-                continue
+            joints = bodies[person_id]
             slot = slice(person_index * BODY_JOINT_COUNT, (person_index + 1) * BODY_JOINT_COUNT)
             xyz[frame_index, slot] = joints[:, :3]
             present[frame_index, slot] = joints[:, 3] > 0
@@ -237,7 +244,9 @@ class PanopticSpec:
     ``num_points`` is the number of tracks and defaults to 256.
     Every track is a sample on a ribbon 4 cm beside a bone, drawn with the
     same surface sampler as Harmony4D. The 19 body joints place those ribbons
-    and are not tracks. A sample is kept when at least ``visible_cameras``
+    and are not tracks. Only people present in every selected frame are kept.
+    A missing person is left out, not stored as a zero skeleton.
+    A sample is kept when at least ``visible_cameras``
     cameras see it, then carried with that triangle.
     Track visibility is occlusion. The mask is true when the point is in front of the camera.
     ``inward_distance`` and ``outward_distance`` move a sample along the
@@ -303,6 +312,7 @@ class PanopticSpec:
         slots = selected_frame_indices(self.frame_start, self.frame_end, self.frame_step, len(frame_indices))
         if self.init_dataset_index >= len(slots):
             raise ValueError("--init-dataset-index must index one frame")
+        selected = [frame_indices[slot] for slot in slots]
         grids = [
             opencv_undistort_grid(
                 camera.width, camera.height, camera.fx, camera.fy, camera.cx, camera.cy, camera.distortion,
@@ -331,10 +341,10 @@ class PanopticSpec:
                 ))
             panoptic_frames.append(PanopticFrame(specs, device=device))
         frames = PanopticFrames(panoptic_frames)
-        _, _, xyz = load_body_tracks(cameras, frame_indices, poses)
+        _, _, xyz = load_body_tracks(cameras, selected, poses)
         people = xyz.shape[1] // BODY_JOINT_COUNT
         points, visibility, in_front = sample_body_surface(
-            xyz[slots].view(len(slots), people, BODY_JOINT_COUNT, 3),
+            xyz.view(len(selected), people, BODY_JOINT_COUNT, 3),
             frames,
             self.init_dataset_index,
             self.num_points,

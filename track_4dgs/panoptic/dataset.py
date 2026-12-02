@@ -22,7 +22,8 @@ class PanopticDataset(AbstractLazyLoadDataset[PanopticSpec], AbstractGroupArgsDa
     Each sequence folder contains ``calibration_<name>.json``, body keypoints,
     and one HD video per camera. ``--num-points`` is the number of tracks, all
     sampled on a ribbon beside the bones. The body joints place those ribbons
-    and are not tracks. ``--max-image-size`` caps the long side of each image.
+    and are not tracks. A person missing from a selected frame is left out.
+    ``--max-image-size`` caps the long side of each image.
     Construction records one :class:`PanopticSpec` per sequence.
     :meth:`PanopticSpec.load` reads the cameras and joints.
     """
