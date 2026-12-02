@@ -323,9 +323,9 @@ python -m track_4dgs.track1v \
 
 ```text
 <save-folder>/supervision<index>/
-    query.pt
+    query.npz
     frame1/ ...          # COLMAP images and sparse/0
-    0.pt 1.pt ...        # one Track per view
+    0.npz 1.npz ...      # one Track per view
 ```
 
 `--save-start` is the first index and defaults to 1, so the first saved sample is `supervision1`. `--vis-folder` writes rainbow overlays. If `--save-folder` is set, the overlays are drawn from the saved samples. If it is omitted, `build_dataset` draws the in-memory dataset directly and does not write it to disk. Omit `--vis-folder` to save without overlays.

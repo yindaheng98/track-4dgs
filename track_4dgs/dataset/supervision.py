@@ -85,7 +85,7 @@ class Supervision:
     def save(self, folder: str) -> None:
         shutil.rmtree(folder, ignore_errors=True)
         os.makedirs(folder)
-        self.query.save(os.path.join(folder, "query.pt"))
+        self.query.save(os.path.join(folder, "query.npz"))
         for frame_idx, dataset in enumerate(self.frames, start=1):
             frame_dir = os.path.join(folder, f"frame{frame_idx}")
             cameras, images = {}, {}
@@ -125,11 +125,11 @@ class Supervision:
             os.makedirs(os.path.join(frame_dir, "sparse", "0"), exist_ok=True)
             write_model(cameras, images, {}, os.path.join(frame_dir, "sparse", "0"), ext=".txt")
         for view_idx, track in enumerate(self.tracks):
-            track.save(os.path.join(folder, f"{view_idx}.pt"))
+            track.save(os.path.join(folder, f"{view_idx}.npz"))
 
     @classmethod
     def load(cls, folder: str, device="cpu") -> 'Supervision':
-        query = Query.load(os.path.join(folder, "query.pt"), device=device)
+        query = Query.load(os.path.join(folder, "query.npz"), device=device)
         frames = []
         frame_idx = 1
         while os.path.isdir(os.path.join(folder, f"frame{frame_idx}")):
@@ -140,7 +140,7 @@ class Supervision:
             ).to(device))
             frame_idx += 1
         tracks = [
-            Track.load(os.path.join(folder, f"{view_idx}.pt"), device=device)
+            Track.load(os.path.join(folder, f"{view_idx}.npz"), device=device)
             for view_idx in range(len(frames[0]))
         ]
         return cls(query=query, frames=frames, tracks=tracks)

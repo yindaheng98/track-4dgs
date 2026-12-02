@@ -3,6 +3,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Union
 
+import numpy as np
 import torch
 from gaussian_splatting.dataset import CameraDataset
 
@@ -49,16 +50,21 @@ class Query:
         )
 
     def save(self, path: str) -> None:
-        torch.save({
-            "points": self.points.detach().cpu(),
-            "frame_indices": self.frame_indices.detach().cpu(),
-            "in_image": self.in_image.detach().cpu(),
-        }, path)
+        np.savez_compressed(
+            path,
+            points=self.points.detach().cpu().contiguous().numpy(),
+            frame_indices=self.frame_indices.detach().cpu().contiguous().numpy(),
+            in_image=self.in_image.detach().cpu().contiguous().numpy(),
+        )
 
     @classmethod
     def load(cls, path: str, device="cpu") -> 'Query':
-        data = torch.load(path, map_location=device, weights_only=True)
-        return cls(points=data["points"], frame_indices=data["frame_indices"], in_image=data["in_image"])
+        with np.load(path, allow_pickle=False) as data:
+            return cls(
+                points=torch.tensor(data["points"], device=device),
+                frame_indices=torch.tensor(data["frame_indices"], device=device),
+                in_image=torch.tensor(data["in_image"], device=device),
+            )
 
     @classmethod
     def from_projection(
@@ -142,17 +148,23 @@ class CameraTrack:
         )
 
     def save(self, path: str) -> None:
-        torch.save({
-            "points": self.points.detach().cpu(),
-            "visibility": self.visibility.detach().cpu(),
-            "confidence": self.confidence.detach().cpu(),
-            "mask": self.mask.detach().cpu(),
-        }, path)
+        np.savez_compressed(
+            path,
+            points=self.points.detach().cpu().contiguous().numpy(),
+            visibility=self.visibility.detach().cpu().contiguous().numpy(),
+            confidence=self.confidence.detach().cpu().contiguous().numpy(),
+            mask=self.mask.detach().cpu().contiguous().numpy(),
+        )
 
     @classmethod
     def load(cls, path: str, device="cpu") -> 'CameraTrack':
-        data = torch.load(path, map_location=device, weights_only=True)
-        return cls(points=data["points"], visibility=data["visibility"], confidence=data["confidence"], mask=data["mask"])
+        with np.load(path, allow_pickle=False) as data:
+            return cls(
+                points=torch.tensor(data["points"], device=device),
+                visibility=torch.tensor(data["visibility"], device=device),
+                confidence=torch.tensor(data["confidence"], device=device),
+                mask=torch.tensor(data["mask"], device=device),
+            )
 
     def __getitem__(self, index) -> 'CameraTrack':
         return CameraTrack(
@@ -222,17 +234,23 @@ class Track:
         )
 
     def save(self, path: str) -> None:
-        torch.save({
-            "points": self.points.detach().cpu(),
-            "visibility": self.visibility.detach().cpu(),
-            "confidence": self.confidence.detach().cpu(),
-            "mask": self.mask.detach().cpu(),
-        }, path)
+        np.savez_compressed(
+            path,
+            points=self.points.detach().cpu().contiguous().numpy(),
+            visibility=self.visibility.detach().cpu().contiguous().numpy(),
+            confidence=self.confidence.detach().cpu().contiguous().numpy(),
+            mask=self.mask.detach().cpu().contiguous().numpy(),
+        )
 
     @classmethod
     def load(cls, path: str, device="cpu") -> 'Track':
-        data = torch.load(path, map_location=device, weights_only=True)
-        return cls(points=data["points"], visibility=data["visibility"], confidence=data["confidence"], mask=data["mask"])
+        with np.load(path, allow_pickle=False) as data:
+            return cls(
+                points=torch.tensor(data["points"], device=device),
+                visibility=torch.tensor(data["visibility"], device=device),
+                confidence=torch.tensor(data["confidence"], device=device),
+                mask=torch.tensor(data["mask"], device=device),
+            )
 
     def __getitem__(self, index) -> Union[CameraTrack, 'Track']:
         points = self.points[index]
