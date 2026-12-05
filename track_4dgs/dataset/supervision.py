@@ -94,7 +94,7 @@ class Supervision:
                 name = f"{view_idx}.png"
                 os.makedirs(os.path.join(frame_dir, "images"), exist_ok=True)
                 Image.fromarray(
-                    (camera.ground_truth_image.detach().cpu()[:3].permute(1, 2, 0).numpy() * 255).round().astype(np.uint8)
+                    (camera.ground_truth_image.detach().cpu()[:3].permute(1, 2, 0).clamp(0, 1).numpy() * 255).round().astype(np.uint8)
                 ).save(os.path.join(frame_dir, "images", name))
                 if camera.ground_truth_image_mask is not None:
                     os.makedirs(os.path.join(frame_dir, "image_masks"), exist_ok=True)
