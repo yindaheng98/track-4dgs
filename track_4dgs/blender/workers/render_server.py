@@ -122,7 +122,11 @@ def read_exr(path: Path) -> np.ndarray:
 
 
 def render_still(scratch: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Render the current scene. Returns rgb, depth, and object id."""
+    """Render the current scene. Returns rgb, depth, and object id.
+
+    ``get_devices`` enables the Cycles devices visible to this process.
+    Each process started with its own ``CUDA_VISIBLE_DEVICES`` then renders on that GPU.
+    """
 
     depth_exr = scratch / "depth.exr"
     id_exr = scratch / "id.exr"
@@ -137,6 +141,7 @@ def render_still(scratch: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     image.color_depth = "8"
     image.color_management = "FOLLOW_SCENE"
     bpy.context.view_layer.update()
+    bpy.context.preferences.addons["cycles"].preferences.get_devices()
     bpy.ops.render.render(write_still=True)
     for path in (depth_exr, id_exr, png):
         if not path.is_file():
