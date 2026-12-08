@@ -38,7 +38,7 @@ class DexYCBSpec:
     Points are drawn at ``init_dataset_index`` and carried with that triangle.
     ``in_frustum_cameras`` keeps a sample only when it projects into at least this many cameras.
     ``unoccluded_cameras`` keeps a sample only when at least this many cameras leave it unoccluded.
-    The two counts are independent. ``0`` disables that test.
+    ``0`` disables that test.
     ``inward_distance`` and ``outward_distance`` move a sample along the face normal.
     ``occlusion_eps`` is the occlusion tolerance in world units.
     Frames are ``range(frame_start, frame_end + 1, frame_step)`` using 0-based

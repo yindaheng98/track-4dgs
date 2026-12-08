@@ -154,8 +154,8 @@ def sample_posed_surface(
     ``verts`` lists per-person ``(F, V_i, 3)`` positions already in the camera world.
     ``faces`` lists the matching ``(T_i, 3)`` triangles. ``face_mask`` is the optional
     packed-triangle mask taken by :func:`~track_4dgs.blender.kernels.sample_near_surface`.
-    A point is kept when it lies in at least ``in_frustum_cameras`` frustums and is
-    unoccluded from at least ``unoccluded_cameras`` cameras, then carried with that triangle.
+    A point is kept when it lies in at least ``in_frustum_cameras`` frustums and at least
+    ``unoccluded_cameras`` cameras leave it unoccluded, then carried with that triangle.
     Returns pixels ``(V, F, N, 2)``, occlusion ``(V, F, N)``, and a mask ``(V, F, N)``.
     The mask is true when the point is in front of the camera. A pixel outside the image stays true.
     """
