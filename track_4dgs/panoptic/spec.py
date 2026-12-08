@@ -247,7 +247,7 @@ class PanopticSpec:
     and are not tracks. Only people present in every selected frame are kept.
     A missing person is left out, not stored as a zero skeleton.
     A sample is kept when it projects into at least ``in_frustum_cameras``
-    cameras and at least ``unoccluded_cameras`` cameras leave it unoccluded,
+    cameras and at least ``unoccluded_cameras`` of those cameras leave it unoccluded,
     then carried with that triangle.
     ``0`` disables that test.
     Track visibility is occlusion. The mask is true when the point is in front of the camera.

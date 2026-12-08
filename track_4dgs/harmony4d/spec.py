@@ -216,7 +216,7 @@ class Harmony4DSpec:
     ``smpl_faces_url`` is downloaded to that path.
     ``in_frustum_cameras`` and ``unoccluded_cameras`` are passed to the surface
     sampler. A point is kept when it projects into at least ``in_frustum_cameras``
-    cameras and at least ``unoccluded_cameras`` cameras leave it unoccluded.
+    cameras and at least ``unoccluded_cameras`` of those cameras leave it unoccluded.
     ``0`` disables that test.
     ``inward_distance`` and ``outward_distance`` are in the COLMAP world.
     ``occlusion_eps`` is the occlusion tolerance in pose-world meters. It is

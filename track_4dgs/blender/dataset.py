@@ -236,7 +236,7 @@ class BlenderDataset(AbstractLazyLoadDataset[BlenderScene], AbstractGroupArgsDat
         parser.add_argument("--seed", default=42, type=int, help="Seed for the camera-pose generator. Defaults to 42.")
         parser.add_argument("--retries", default=8, type=int, help="How many camera draws to try when a pose does not leave enough points. Defaults to 8.")
         parser.add_argument("--in-frustum-cameras", default=2, type=int, help="Keep a point only when it projects into at least this many cameras. 0 disables this test.")
-        parser.add_argument("--unoccluded-cameras", default=2, type=int, help="Keep a point only when at least this many cameras leave it unoccluded. 0 disables this test.")
+        parser.add_argument("--unoccluded-cameras", default=2, type=int, help="Keep a point only when at least this many of the cameras that contain it leave it unoccluded. 0 disables this test.")
         parser.add_argument("--inward-distance", default=0.0, type=float, help="How far points may move into the mesh along the face normal, in world units.")
         parser.add_argument("--outward-distance", default=0.0, type=float, help="How far points may move out of the mesh along the face normal, in world units.")
         parser.add_argument("--blender", default="blender", type=str)

@@ -55,7 +55,7 @@ def sample_near_surface(
     A negative offset goes inward.
     A point is kept only when both tests pass.
     At least ``in_frustum_cameras`` cameras must contain it: the point is in front of the camera and the pixel lies inside the image.
-    At least ``unoccluded_cameras`` cameras must leave it unoccluded.
+    At least ``unoccluded_cameras`` of those cameras must leave it unoccluded.
     A camera leaves it unoccluded when the closest hit on the camera-to-point segment is the bound triangle or lies within ``occlusion_eps`` of the point.
     Triangles behind that hit are not tested.
     ``0`` makes that test pass for every point.
@@ -116,18 +116,20 @@ def sample_near_surface(
         offset = torch.rand(num_points, device=world.device, generator=generator) * (inward_distance + outward_distance) - inward_distance
         xyz = point + normal[choice] * offset[:, None]
         ray_visible = ray_visibility(centers, xyz, world, scene_faces, device, occlusion_eps, choice)
-        unoccluded_count = ray_visible.sum(dim=0).to(dtype=torch.long)
         frustum_count = torch.zeros(num_points, dtype=torch.long, device=world.device)
+        unoccluded_count = torch.zeros(num_points, dtype=torch.long, device=world.device)
         for view in range(n_views):
             _, in_frustum = project_points(xyz, cameras[view])
-            frustum_count += in_frustum.to(dtype=torch.long)
+            contained = in_frustum.to(dtype=ray_visible.dtype)
+            frustum_count += contained.to(dtype=torch.long)
+            unoccluded_count += (contained * ray_visible[view]).to(dtype=torch.long)
         keep = (frustum_count >= in_frustum_cameras) & (unoccluded_count >= unoccluded_cameras)
         if not bool(keep.any()):
             draws_without_keep += 1
             if draws_without_keep >= max_reject_draws:
                 raise ValueError(
                     f"kept {picked_xyz.shape[0]} points inside at least {in_frustum_cameras} frustums "
-                    f"and unoccluded from at least {unoccluded_cameras} cameras "
+                    f"and unoccluded from at least {unoccluded_cameras} of those cameras "
                     f"after {max_reject_draws} draws kept nothing; {num_points} were requested")
             continue
         draws_without_keep = 0
