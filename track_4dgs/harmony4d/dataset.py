@@ -55,7 +55,8 @@ class Harmony4DDataset(AbstractLazyLoadDataset[Harmony4DSpec], AbstractGroupArgs
         parser.add_argument("--num-points", default=256, type=int, help="Points sampled on the posed SMPL meshes. The checked joints are not included. Defaults to 256.")
         parser.add_argument("--smpl-faces", default=DEFAULT_SMPL_FACES, type=str, help="Local SMPL triangle file. A file that cannot be loaded is replaced from --smpl-faces-url.")
         parser.add_argument("--smpl-faces-url", default=DEFAULT_SMPL_FACES_URL, type=str, help="Downloaded into --smpl-faces when that file cannot be loaded. Defaults to src/tf_smpl/smpl_faces.npy from akanazawa/hmr.")
-        parser.add_argument("--visible-cameras", default=2, type=int, help="Keep a surface point only when at least this many cameras see it. Defaults to 2.")
+        parser.add_argument("--in-frustum-cameras", default=2, type=int, help="Keep a surface point only when it projects into at least this many cameras. 0 disables this test. Defaults to 2.")
+        parser.add_argument("--unoccluded-cameras", default=2, type=int, help="Keep a surface point only when at least this many cameras leave it unoccluded. 0 disables this test. Defaults to 2.")
         parser.add_argument("--inward-distance", default=0.0, type=float, help="How far surface points may move into the mesh along the face normal, in the COLMAP world.")
         parser.add_argument("--outward-distance", default=0.0, type=float, help="How far surface points may move out of the mesh along the face normal, in the COLMAP world.")
         parser.add_argument("--occlusion-eps", default=1e-2, type=float, help="Occlusion tolerance in pose-world meters. Scaled into the COLMAP world. Defaults to 1e-2.")
@@ -79,7 +80,8 @@ class Harmony4DDataset(AbstractLazyLoadDataset[Harmony4DSpec], AbstractGroupArgs
             num_points=common_args.num_points,
             smpl_faces=common_args.smpl_faces,
             smpl_faces_url=common_args.smpl_faces_url,
-            visible_cameras=common_args.visible_cameras,
+            in_frustum_cameras=common_args.in_frustum_cameras,
+            unoccluded_cameras=common_args.unoccluded_cameras,
             inward_distance=common_args.inward_distance,
             outward_distance=common_args.outward_distance,
             occlusion_eps=common_args.occlusion_eps,

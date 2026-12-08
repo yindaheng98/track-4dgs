@@ -33,7 +33,8 @@ def sample_near_surface(
         faces: Sequence[torch.Tensor],
         cameras: Sequence[Camera],
         num_points: int,
-        visible_cameras: int,
+        in_frustum_cameras: int,
+        unoccluded_cameras: int,
         inward_distance: float,
         outward_distance: float,
         occlusion_eps: float,
@@ -52,13 +53,17 @@ def sample_near_surface(
     A point on the chosen triangle uses barycentric weights ``(1 - r1, r1 * (1 - r2), r1 * r2)`` with ``r1 = sqrt(u)``.
     It is then moved along the outward face normal by a uniform offset in ``[-inward_distance, outward_distance]``.
     A negative offset goes inward.
-    A point is kept only when at least ``visible_cameras`` cameras see it.
-    A camera sees it when the point projects into the image and the closest hit on the camera-to-point segment is not occlusion.
-    That hit is not occlusion when it is the bound triangle or lies within ``occlusion_eps`` of the point.
+    A point is kept only when both camera counts pass.
+    ``in_frustum_cameras`` is how many cameras must contain the point.
+    A camera contains it when :func:`~track_4dgs.utils.project_points` reports the point in front of the camera and the pixel inside the image.
+    ``unoccluded_cameras`` is how many cameras must leave the point unoccluded.
+    A camera leaves it unoccluded when the closest hit on the camera-to-point segment is the bound triangle or lies within ``occlusion_eps`` of the point.
     Triangles behind that hit are not tested.
+    The two counts are independent. One camera can pass either test alone.
+    ``0`` disables that test.
     Candidates are drawn again until ``num_points`` survive.
     ``max_reject_draws`` draws in a row that keep nothing raise ``ValueError``. It defaults to 16.
-    That happens when the faces seen by at least ``visible_cameras`` cameras cannot supply the sample.
+    That happens when the selected faces cannot supply points that meet both counts.
     ``occlusion_eps`` is that occlusion depth tolerance in world units, and ``device`` is a Warp device name.
     The returned binding stores the packed complete-scene face, the barycentric weights, and that signed offset.
     Visibility rays test every packed face. The chosen face is ignored as an occluder.
@@ -84,8 +89,12 @@ def sample_near_surface(
         selected_area = area.masked_fill(~selected, 0)
         probabilities = selected_area / selected_area.sum()
     n_views = len(cameras)
-    if visible_cameras > n_views:
-        raise ValueError("--visible-cameras must not exceed the number of cameras")
+    if in_frustum_cameras < 0 or unoccluded_cameras < 0:
+        raise ValueError("in_frustum_cameras and unoccluded_cameras must be non-negative")
+    if in_frustum_cameras > n_views:
+        raise ValueError("--in-frustum-cameras must not exceed the number of cameras")
+    if unoccluded_cameras > n_views:
+        raise ValueError("--unoccluded-cameras must not exceed the number of cameras")
     if inward_distance < 0 or outward_distance < 0:
         raise ValueError("inward_distance and outward_distance must be non-negative")
     if max_reject_draws < 1:
@@ -108,18 +117,22 @@ def sample_near_surface(
         point = (barycentric[:, :, None] * triangles[choice]).sum(dim=1)
         offset = torch.rand(num_points, device=world.device, generator=generator) * (inward_distance + outward_distance) - inward_distance
         xyz = point + normal[choice] * offset[:, None]
-        ray_visible = ray_visibility(centers, xyz, world, scene_faces, device, occlusion_eps, choice)
-        count = torch.zeros(num_points, dtype=torch.long, device=world.device)
-        for view in range(n_views):
-            _, in_frustum = project_points(xyz, cameras[view])
-            seen = ray_visible[view] * in_frustum.to(dtype=ray_visible.dtype)
-            count += seen.to(dtype=torch.long)
-        keep = count >= visible_cameras
+        keep = torch.ones(num_points, dtype=torch.bool, device=world.device)
+        if in_frustum_cameras > 0:
+            frustum_count = torch.zeros(num_points, dtype=torch.long, device=world.device)
+            for view in range(n_views):
+                _, in_frustum = project_points(xyz, cameras[view])
+                frustum_count += in_frustum.to(dtype=torch.long)
+            keep &= frustum_count >= in_frustum_cameras
+        if unoccluded_cameras > 0 and bool(keep.any()):
+            ray_visible = ray_visibility(centers, xyz, world, scene_faces, device, occlusion_eps, choice)
+            keep &= ray_visible.sum(dim=0) >= unoccluded_cameras
         if not bool(keep.any()):
             draws_without_keep += 1
             if draws_without_keep >= max_reject_draws:
                 raise ValueError(
-                    f"kept {picked_xyz.shape[0]} points seen by at least {visible_cameras} cameras "
+                    f"kept {picked_xyz.shape[0]} points inside at least {in_frustum_cameras} frustums "
+                    f"and unoccluded from at least {unoccluded_cameras} cameras "
                     f"after {max_reject_draws} draws kept nothing; {num_points} were requested")
             continue
         draws_without_keep = 0

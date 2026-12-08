@@ -214,8 +214,11 @@ class Harmony4DSpec:
     Track visibility is occlusion. The mask is true when the point is in front of the camera.
     ``smpl_faces`` is the local triangle file. When it cannot be loaded,
     ``smpl_faces_url`` is downloaded to that path.
-    ``visible_cameras``, ``inward_distance``, and ``outward_distance`` are passed
-    to the surface sampler. Those distances are in the COLMAP world.
+    ``in_frustum_cameras`` and ``unoccluded_cameras`` are passed to the surface
+    sampler. A point is kept when it projects into at least ``in_frustum_cameras``
+    cameras and is unoccluded from at least ``unoccluded_cameras`` cameras.
+    The two counts are independent. ``0`` disables that test.
+    ``inward_distance`` and ``outward_distance`` are in the COLMAP world.
     ``occlusion_eps`` is the occlusion tolerance in pose-world meters. It is
     multiplied by the scale of the pose-to-COLMAP transform before the ray test.
     ``max_image_size`` caps the long side of each image. A larger photo is scaled
@@ -238,7 +241,8 @@ class Harmony4DSpec:
     num_points: int = 256
     smpl_faces: str = DEFAULT_SMPL_FACES
     smpl_faces_url: str = DEFAULT_SMPL_FACES_URL
-    visible_cameras: int = 2
+    in_frustum_cameras: int = 2
+    unoccluded_cameras: int = 2
     inward_distance: float = 0.0
     outward_distance: float = 0.0
     occlusion_eps: float = 1e-2
@@ -251,6 +255,8 @@ class Harmony4DSpec:
             raise ValueError("num_points must be positive")
         if self.inward_distance < 0 or self.outward_distance < 0:
             raise ValueError("inward_distance and outward_distance must be non-negative")
+        if self.in_frustum_cameras < 0 or self.unoccluded_cameras < 0:
+            raise ValueError("in_frustum_cameras and unoccluded_cameras must be non-negative")
         if self.occlusion_eps < 0:
             raise ValueError("occlusion_eps must be non-negative")
         if self.max_image_size is not None and self.max_image_size < 2:
@@ -316,7 +322,8 @@ class Harmony4DSpec:
             load_colmap_from_aria_transforms(self.sequence),
             self.smpl_faces,
             self.smpl_faces_url,
-            self.visible_cameras,
+            self.in_frustum_cameras,
+            self.unoccluded_cameras,
             self.inward_distance,
             self.outward_distance,
             self.occlusion_eps,

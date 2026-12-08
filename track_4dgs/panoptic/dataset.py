@@ -52,7 +52,8 @@ class PanopticDataset(AbstractLazyLoadDataset[PanopticSpec], AbstractGroupArgsDa
         """Register flags shared by every sequence and return ``parser``."""
 
         parser.add_argument("--num-points", default=256, type=int, help="Points sampled on a ribbon beside the body bones. The joints are not included. Defaults to 256.")
-        parser.add_argument("--visible-cameras", default=2, type=int, help="Keep a surface point only when at least this many cameras see it. Defaults to 2.")
+        parser.add_argument("--in-frustum-cameras", default=2, type=int, help="Keep a surface point only when it projects into at least this many cameras. 0 disables this test. Defaults to 2.")
+        parser.add_argument("--unoccluded-cameras", default=2, type=int, help="Keep a surface point only when at least this many cameras leave it unoccluded. 0 disables this test. Defaults to 2.")
         parser.add_argument("--inward-distance", default=0.0, type=float, help="How far surface points may move into the ribbon along its normal, in meters.")
         parser.add_argument("--outward-distance", default=0.0, type=float, help="How far surface points may move out of the ribbon along its normal, in meters.")
         parser.add_argument("--occlusion-eps", default=1e-2, type=float, help="Occlusion tolerance in meters. Defaults to 1e-2.")
@@ -74,7 +75,8 @@ class PanopticDataset(AbstractLazyLoadDataset[PanopticSpec], AbstractGroupArgsDa
             init_dataset_index=group_args.init_dataset_index,
             view_indices=None if group_args.view_indices is None else tuple(group_args.view_indices),
             num_points=common_args.num_points,
-            visible_cameras=common_args.visible_cameras,
+            in_frustum_cameras=common_args.in_frustum_cameras,
+            unoccluded_cameras=common_args.unoccluded_cameras,
             inward_distance=common_args.inward_distance,
             outward_distance=common_args.outward_distance,
             occlusion_eps=common_args.occlusion_eps,

@@ -72,7 +72,8 @@ def load_body_surface(
         transform: torch.Tensor,
         faces_path: str,
         faces_url: str,
-        visible_cameras: int,
+        in_frustum_cameras: int,
+        unoccluded_cameras: int,
         inward_distance: float,
         outward_distance: float,
         occlusion_eps: float,
@@ -126,7 +127,8 @@ def load_body_surface(
         frames,
         init_dataset_index,
         num_points,
-        visible_cameras,
+        in_frustum_cameras,
+        unoccluded_cameras,
         inward_distance,
         outward_distance,
         eps,
@@ -140,7 +142,8 @@ def sample_posed_surface(
         frames: Sequence[CameraDataset],
         init_dataset_index: int,
         num_points: int,
-        visible_cameras: int,
+        in_frustum_cameras: int,
+        unoccluded_cameras: int,
         inward_distance: float,
         outward_distance: float,
         occlusion_eps: float,
@@ -151,8 +154,8 @@ def sample_posed_surface(
     ``verts`` lists per-person ``(F, V_i, 3)`` positions already in the camera world.
     ``faces`` lists the matching ``(T_i, 3)`` triangles. ``face_mask`` is the optional
     packed-triangle mask taken by :func:`~track_4dgs.blender.kernels.sample_near_surface`.
-    A point is kept when at least ``visible_cameras`` cameras see it, then carried
-    with that triangle.
+    A point is kept when it lies in at least ``in_frustum_cameras`` frustums and is
+    unoccluded from at least ``unoccluded_cameras`` cameras, then carried with that triangle.
     Returns pixels ``(V, F, N, 2)``, occlusion ``(V, F, N)``, and a mask ``(V, F, N)``.
     The mask is true when the point is in front of the camera. A pixel outside the image stays true.
     """
@@ -164,7 +167,8 @@ def sample_posed_surface(
             faces,
             frames[init_dataset_index],
             num_points,
-            visible_cameras,
+            in_frustum_cameras,
+            unoccluded_cameras,
             inward_distance,
             outward_distance,
             occlusion_eps,

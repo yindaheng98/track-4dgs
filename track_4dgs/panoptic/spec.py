@@ -246,8 +246,10 @@ class PanopticSpec:
     same surface sampler as Harmony4D. The 19 body joints place those ribbons
     and are not tracks. Only people present in every selected frame are kept.
     A missing person is left out, not stored as a zero skeleton.
-    A sample is kept when at least ``visible_cameras``
-    cameras see it, then carried with that triangle.
+    A sample is kept when it projects into at least ``in_frustum_cameras``
+    cameras and is unoccluded from at least ``unoccluded_cameras`` cameras,
+    then carried with that triangle. The two counts are independent.
+    ``0`` disables that test.
     Track visibility is occlusion. The mask is true when the point is in front of the camera.
     ``inward_distance`` and ``outward_distance`` move a sample along the
     ribbon normal, in meters. ``occlusion_eps`` is the occlusion tolerance in
@@ -269,7 +271,8 @@ class PanopticSpec:
     init_dataset_index: int = 0
     view_indices: Optional[tuple[int, ...]] = None
     num_points: int = 256
-    visible_cameras: int = 2
+    in_frustum_cameras: int = 2
+    unoccluded_cameras: int = 2
     inward_distance: float = 0.0
     outward_distance: float = 0.0
     occlusion_eps: float = 1e-2
@@ -282,6 +285,8 @@ class PanopticSpec:
             raise ValueError("num_points must be positive")
         if self.inward_distance < 0 or self.outward_distance < 0:
             raise ValueError("inward_distance and outward_distance must be non-negative")
+        if self.in_frustum_cameras < 0 or self.unoccluded_cameras < 0:
+            raise ValueError("in_frustum_cameras and unoccluded_cameras must be non-negative")
         if self.occlusion_eps < 0:
             raise ValueError("occlusion_eps must be non-negative")
         if self.init_dataset_index < 0:
@@ -348,7 +353,8 @@ class PanopticSpec:
             frames,
             self.init_dataset_index,
             self.num_points,
-            self.visible_cameras,
+            self.in_frustum_cameras,
+            self.unoccluded_cameras,
             self.inward_distance,
             self.outward_distance,
             self.occlusion_eps,

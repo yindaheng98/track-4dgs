@@ -53,7 +53,8 @@ class BlenderScene:
     num_points: int
     rng: np.random.Generator = field(default_factory=lambda: np.random.default_rng(42), compare=False, hash=False)
     retries: int = 8
-    visible_cameras: int = 0
+    in_frustum_cameras: int = 0
+    unoccluded_cameras: int = 0
     inward_distance: float = 0.0
     outward_distance: float = 0.0
     blender: str = "blender"
@@ -66,6 +67,8 @@ class BlenderScene:
             raise ValueError("height, width, and focal must be positive")
         if self.inward_distance < 0 or self.outward_distance < 0:
             raise ValueError("inward and outward distances must be non-negative")
+        if self.in_frustum_cameras < 0 or self.unoccluded_cameras < 0:
+            raise ValueError("in_frustum_cameras and unoccluded_cameras must be non-negative")
         if self.retries < 1:
             raise ValueError("retries must be positive")
         if self.init_dataset_index < 0:
@@ -136,7 +139,8 @@ class BlenderScene:
         posed = [obj_verts[self.init_dataset_index] for obj_verts in tracker.verts]
         binding = sample_near_surface(
             posed, tracker.faces, frames[self.init_dataset_index],
-            self.num_points, self.visible_cameras, self.inward_distance, self.outward_distance,
+            self.num_points, self.in_frustum_cameras, self.unoccluded_cameras,
+            self.inward_distance, self.outward_distance,
             tracker.occlusion_eps, str(tracker.device))
         frame_indices = torch.full((binding.xyz.shape[0],), self.init_dataset_index, dtype=torch.long, device=binding.xyz.device)
         return Query.from_projection(binding.xyz, frames, frame_indices), binding
@@ -231,7 +235,8 @@ class BlenderDataset(AbstractLazyLoadDataset[BlenderScene], AbstractGroupArgsDat
         parser.add_argument("--num-points", default=256, type=int)
         parser.add_argument("--seed", default=42, type=int, help="Seed for the camera-pose generator. Defaults to 42.")
         parser.add_argument("--retries", default=8, type=int, help="How many camera draws to try when a pose does not leave enough points. Defaults to 8.")
-        parser.add_argument("--visible-cameras", default=2, type=int, help="Keep a point only when at least this many cameras see it.")
+        parser.add_argument("--in-frustum-cameras", default=2, type=int, help="Keep a point only when it projects into at least this many cameras. 0 disables this test.")
+        parser.add_argument("--unoccluded-cameras", default=2, type=int, help="Keep a point only when at least this many cameras leave it unoccluded. 0 disables this test.")
         parser.add_argument("--inward-distance", default=0.0, type=float, help="How far points may move into the mesh along the face normal, in world units.")
         parser.add_argument("--outward-distance", default=0.0, type=float, help="How far points may move out of the mesh along the face normal, in world units.")
         parser.add_argument("--blender", default="blender", type=str)
@@ -261,7 +266,8 @@ class BlenderDataset(AbstractLazyLoadDataset[BlenderScene], AbstractGroupArgsDat
             num_points=common_args.num_points,
             rng=np.random.default_rng(common_args.seed),
             retries=common_args.retries,
-            visible_cameras=common_args.visible_cameras,
+            in_frustum_cameras=common_args.in_frustum_cameras,
+            unoccluded_cameras=common_args.unoccluded_cameras,
             inward_distance=common_args.inward_distance,
             outward_distance=common_args.outward_distance,
             blender=common_args.blender,

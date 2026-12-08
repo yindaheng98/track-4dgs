@@ -36,7 +36,9 @@ class DexYCBSpec:
     raises ``ValueError`` when every hand and every object is missing from
     at least one selected frame.
     Points are drawn at ``init_dataset_index`` and carried with that triangle.
-    ``visible_cameras`` keeps a sample only when at least this many cameras see it.
+    ``in_frustum_cameras`` keeps a sample only when it projects into at least this many cameras.
+    ``unoccluded_cameras`` keeps a sample only when at least this many cameras leave it unoccluded.
+    The two counts are independent. ``0`` disables that test.
     ``inward_distance`` and ``outward_distance`` move a sample along the face normal.
     ``occlusion_eps`` is the occlusion tolerance in world units.
     Frames are ``range(frame_start, frame_end + 1, frame_step)`` using 0-based
@@ -57,7 +59,8 @@ class DexYCBSpec:
     mano_right_url: str = DEFAULT_MANO_RIGHT_URL
     mano_left: str = DEFAULT_MANO_LEFT
     mano_left_url: str = DEFAULT_MANO_LEFT_URL
-    visible_cameras: int = 2
+    in_frustum_cameras: int = 2
+    unoccluded_cameras: int = 2
     inward_distance: float = 0.0
     outward_distance: float = 0.0
     occlusion_eps: float = 1e-2
@@ -69,6 +72,8 @@ class DexYCBSpec:
             raise ValueError("num_points must be positive")
         if self.inward_distance < 0 or self.outward_distance < 0:
             raise ValueError("inward_distance and outward_distance must be non-negative")
+        if self.in_frustum_cameras < 0 or self.unoccluded_cameras < 0:
+            raise ValueError("in_frustum_cameras and unoccluded_cameras must be non-negative")
         if self.occlusion_eps < 0:
             raise ValueError("occlusion_eps must be non-negative")
         if self.init_dataset_index < 0:
@@ -139,7 +144,8 @@ class DexYCBSpec:
                 faces,
                 frames[self.init_dataset_index],
                 self.num_points,
-                self.visible_cameras,
+                self.in_frustum_cameras,
+                self.unoccluded_cameras,
                 self.inward_distance,
                 self.outward_distance,
                 self.occlusion_eps,
