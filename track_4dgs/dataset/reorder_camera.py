@@ -1,9 +1,23 @@
 import os
 from typing import List, Optional
 
-from gaussian_splatting import Camera
-from gaussian_splatting.dataset import CameraDataset
+from gaussian_splatting.dataset import CameraDataset, JSONCameraDataset, TrainableCameraDataset
+from gaussian_splatting.dataset.colmap import ColmapCameraDataset
 from gaussian_splatting.prepare import prepare_dataset
+
+
+def image_path(dataset: CameraDataset, idx: int) -> str:
+    # ColmapCameraDataset and JSONCameraDataset keep the path on camera_specs.
+    # Reading it here skips dataset[idx], which would call load() and decode the image.
+    # TrainableCameraDataset only wraps those cameras, so unwrap .cameras and use the same path.
+    # Any other dataset still reads ground_truth_image_path from the loaded camera.
+    if isinstance(dataset, TrainableCameraDataset):
+        return image_path(dataset.cameras, idx)
+    if isinstance(dataset, ColmapCameraDataset):
+        return dataset.camera_specs[idx].image_path
+    if isinstance(dataset, JSONCameraDataset):
+        return dataset.camera_specs[idx]["ground_truth_image_path"]
+    return dataset[idx].ground_truth_image_path
 
 
 def relative_path(path: str, root: str) -> str:
@@ -15,16 +29,6 @@ def relative_path(path: str, root: str) -> str:
 
 
 class ReorderedCameraDataset(CameraDataset):
-    @staticmethod
-    def find_matching_index(reference_camera: Camera, reference_source: str, dataset: CameraDataset, dataset_source: str) -> int:
-        """Find the index of the best-matching camera in *dataset*."""
-        rel_reference = relative_path(reference_camera.ground_truth_image_path, reference_source)
-        for idx in range(len(dataset)):
-            rel_dataset = relative_path(dataset[idx].ground_truth_image_path, dataset_source)
-            if rel_dataset == rel_reference:
-                return idx
-        raise ValueError(f"No camera in dataset matches relative path: {rel_reference}")
-
     def __init__(
         self,
         dataset: CameraDataset,
@@ -35,10 +39,19 @@ class ReorderedCameraDataset(CameraDataset):
         self.dataset = dataset
         assert len(dataset) == len(reference), \
             "ReorderedCameraDataset requires dataset and reference to have the same length."
-        self.index_map = [
-            self.find_matching_index(reference[idx], reference_source, dataset, dataset_source)
-            for idx in range(len(reference))
-        ]
+        dataset_image_paths = [image_path(dataset, idx) for idx in range(len(dataset))]
+        reference_image_paths = [image_path(reference, idx) for idx in range(len(reference))]
+        # find_matching_index: each reference path selects the dataset camera
+        # whose path is the same relative to its source. Paths are already resolved above.
+        self.index_map = []
+        for reference_image_path in reference_image_paths:
+            rel_reference = relative_path(reference_image_path, reference_source)
+            for idx, dataset_image_path in enumerate(dataset_image_paths):
+                if relative_path(dataset_image_path, dataset_source) == rel_reference:
+                    self.index_map.append(idx)
+                    break
+            else:
+                raise ValueError(f"No camera in dataset matches relative path: {rel_reference}")
         assert sorted(self.index_map) == list(range(len(dataset))), \
             "ReorderedCameraDataset requires dataset and reference to be in one-to-one correspondence."
 
