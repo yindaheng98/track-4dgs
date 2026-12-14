@@ -10,7 +10,10 @@ def image_path(dataset: CameraDataset, idx: int) -> str:
     # ColmapCameraDataset and JSONCameraDataset keep the path on camera_specs.
     # Reading it here skips dataset[idx], which would call load() and decode the image.
     # TrainableCameraDataset only wraps those cameras, so unwrap .cameras and use the same path.
+    # ReorderedCameraDataset uses index_map, then the same lookup.
     # Any other dataset still reads ground_truth_image_path from the loaded camera.
+    if isinstance(dataset, ReorderedCameraDataset):
+        return image_path(dataset.dataset, dataset.index_map[idx])
     if isinstance(dataset, TrainableCameraDataset):
         return image_path(dataset.cameras, idx)
     if isinstance(dataset, ColmapCameraDataset):

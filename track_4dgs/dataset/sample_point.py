@@ -43,7 +43,7 @@ class SamplePointSpec(PointSampleSpec):
 
     def load_query(self, device) -> tuple[Query, list[CameraDataset]]:
         frames = self.load_frames(device)
-        xyz = sample_uniform_xyz(frames[self.init_dataset_index], self.num_points, self.visible_cameras, device)
+        xyz = sample_uniform_xyz(list(frames[self.init_dataset_index]), self.num_points, self.visible_cameras, device)
         frame_indices = torch.full((self.num_points,), self.init_dataset_index, dtype=torch.long, device=device)
         return Query.from_projection(xyz, frames, frame_indices), frames
 

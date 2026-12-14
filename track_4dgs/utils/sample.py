@@ -1,23 +1,26 @@
 """Point and camera sampling utilities."""
 
+from collections.abc import Sequence
+
 import numpy as np
 import torch
-from gaussian_splatting.dataset import CameraDataset
+from gaussian_splatting.camera import Camera
+from gaussian_splatting.dataset.dataset import getNerfppNorm
 
 from .project import project_points
 
 
-def sample_uniform_xyz(dataset: CameraDataset, num_points: int, visible_cameras: int, device: str) -> torch.Tensor:
-    """Sample ``num_points`` uniformly in the cube of radius :meth:`CameraDataset.scene_extent`.
+def sample_uniform_xyz(cameras: Sequence[Camera], num_points: int, visible_cameras: int, device: str) -> torch.Tensor:
+    """Sample ``num_points`` uniformly in the cube of the cameras' NeRF++ scene extent.
 
-    The cube is centered on the mean camera center. A point is kept only when
-    it projects into at least ``visible_cameras`` cameras.
+    The cube is centered on the mean camera center.
+    A point is kept only when it projects into at least ``visible_cameras`` cameras.
     """
-    radius = float(dataset.scene_extent())
-    n_views = len(dataset)
+    n_views = len(cameras)
+    radius = float(getNerfppNorm(cameras)["radius"])
     center = torch.stack([
-        dataset[view].camera_center.detach().to(device=device, dtype=torch.float32)
-        for view in range(n_views)
+        camera.camera_center.detach().to(device=device, dtype=torch.float32)
+        for camera in cameras
     ]).mean(dim=0)
     lo = center - radius
     hi = center + radius
@@ -27,8 +30,8 @@ def sample_uniform_xyz(dataset: CameraDataset, num_points: int, visible_cameras:
     while picked.shape[0] < num_points:
         xyz = lo + torch.rand(num_points, 3, device=device) * (hi - lo)
         count = torch.zeros(num_points, dtype=torch.long, device=device)
-        for view in range(n_views):
-            _, in_frustum = project_points(xyz, dataset[view])
+        for camera in cameras:
+            _, in_frustum = project_points(xyz, camera)
             count += in_frustum.to(dtype=torch.long)
         picked = torch.cat([picked, xyz[count >= visible_cameras]], dim=0)
     return picked[:num_points]
