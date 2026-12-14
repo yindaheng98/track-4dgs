@@ -72,7 +72,6 @@ class MVTAPPointTracker(AbstractPointTracker):
             images, Ks, w2cs, view_scales = [], [], [], []
             for dataset in frames:
                 camera = dataset[view_idx]
-                camera.ground_truth_image = camera.ground_truth_image
                 if camera.ground_truth_image is None:
                     raise ValueError("Point tracking requires cameras with loaded ground_truth_image tensors")
                 if camera.ground_truth_image.ndim != 3:
