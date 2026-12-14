@@ -281,11 +281,11 @@ class AbstractPointTracker(metaclass=ABCMeta):
         each dataset is expected to contain cameras/views in the same order as
         ``query``. Returns one :class:`Track` per view.
 
-        For each view, ``frames`` are frame-major ``[C, H, W]`` tensors.
-        Each view in ``query`` contains ``N`` points on these frames, and the returned
+        Each view in ``query`` contains ``N`` points. The returned
         :class:`Track` must contain ``points`` with shape ``[D, N, 2]`` and
         ``visibility`` / ``confidence`` / ``mask`` with shape ``[D, N]``, where
-        ``D == len(frames)``.
+        ``D == len(frames)``. Image trackers read each camera while tracking
+        and require a loaded ``ground_truth_image`` of shape ``[C, H, W]``.
         """
         if len(frames) == 0:
             return []
@@ -294,17 +294,9 @@ class AbstractPointTracker(metaclass=ABCMeta):
             raise ValueError("frames must all contain the same number of cameras")
         if query.points.shape[0] != n_views:
             raise ValueError("Query must have one row per camera/view")
+        if n_views > 0 and query.points.shape[1] == 0:
+            raise ValueError("Query.points must not be empty")
         for view_idx in range(n_views):
-            for dataset in frames:
-                camera = dataset[view_idx]
-                if camera.ground_truth_image is None:
-                    raise ValueError("Point tracking requires cameras with loaded ground_truth_image tensors")
-                frame = camera.ground_truth_image
-                if frame.ndim != 3:
-                    raise ValueError("frames entries must have shape [C, H, W]")
-
-            if query.points.shape[1] == 0:
-                raise ValueError("Query.points must not be empty")
             if query.frame_indices[view_idx].min().item() < 0:
                 raise ValueError("Query.frame_indices must be non-negative")
             if query.frame_indices[view_idx].max().item() >= len(frames):

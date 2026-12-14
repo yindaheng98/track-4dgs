@@ -23,6 +23,10 @@ class AbstractViewPointTracker(AbstractPointTracker):
             views = []
             for dataset in frames:
                 camera = dataset[view_idx]
+                if camera.ground_truth_image is None:
+                    raise ValueError("Point tracking requires cameras with loaded ground_truth_image tensors")
+                if camera.ground_truth_image.ndim != 3:
+                    raise ValueError("frames entries must have shape [C, H, W]")
                 views.append(camera.ground_truth_image)
 
             points = query.points[view_idx]

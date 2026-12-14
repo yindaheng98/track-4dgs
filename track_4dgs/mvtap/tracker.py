@@ -72,6 +72,11 @@ class MVTAPPointTracker(AbstractPointTracker):
             images, Ks, w2cs, view_scales = [], [], [], []
             for dataset in frames:
                 camera = dataset[view_idx]
+                camera.ground_truth_image = camera.ground_truth_image
+                if camera.ground_truth_image is None:
+                    raise ValueError("Point tracking requires cameras with loaded ground_truth_image tensors")
+                if camera.ground_truth_image.ndim != 3:
+                    raise ValueError("frames entries must have shape [C, H, W]")
                 _, orig_h, orig_w = camera.ground_truth_image.shape
                 query_scale = query.points.new_tensor([width_out / orig_w, height_out / orig_h])
                 view_scales.append(query_scale)
