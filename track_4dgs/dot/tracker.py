@@ -9,27 +9,28 @@ from track_4dgs.tracker import AbstractViewPointTracker, Track
 
 # https://github.com/yindaheng98/TrackerSplat/blob/main/trackersplat/motionestimator/point_tracker/dot.py
 # ``dot`` is the original DOT initializer (CoTracker2). The other names swap that initializer.
+# Config json files are downloaded into checkpoints with the weights.
 MODELS = {
     "dot": (
-        "submodules/dot/configs/cotracker2_patch_4_wind_8.json",
+        "checkpoints/cotracker2_patch_4_wind_8.json",
         "checkpoints/movi_f_cotracker2_patch_4_wind_8.pth",
     ),
     "cotracker3": (
-        "submodules/dot/configs/cotracker3_wind_60.json",
+        "checkpoints/cotracker3_wind_60.json",
         "checkpoints/scaled_offline.pth",
     ),
     "tapir": (
-        "submodules/dot/configs/tapir.json",
+        "checkpoints/tapir.json",
         "checkpoints/panning_movi_e_tapir.pth",
     ),
     "bootstapir": (
-        "submodules/dot/configs/bootstapir.json",
+        "checkpoints/bootstapir.json",
         "checkpoints/panning_movi_e_plus_bootstapir.pth",
     ),
 }
-ESTIMATOR_CONFIG = "submodules/dot/configs/raft_patch_8.json"
+ESTIMATOR_CONFIG = "checkpoints/raft_patch_8.json"
 ESTIMATOR_CHECKPOINT = "checkpoints/cvo_raft_patch_8.pth"
-REFINER_CONFIG = "submodules/dot/configs/raft_patch_4_alpha.json"
+REFINER_CONFIG = "checkpoints/raft_patch_4_alpha.json"
 REFINER_CHECKPOINT = "checkpoints/movi_f_raft_patch_4_alpha.pth"
 # TrackerSplat runs 1024 sparse tracks in one batch.
 NUM_TRACKS = 1024

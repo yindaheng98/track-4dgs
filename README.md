@@ -88,7 +88,7 @@ mkdir -p checkpoints
 wget -P checkpoints https://huggingface.co/facebook/cotracker3/resolve/main/scaled_offline.pth
 ```
 
-DOT (`dot`). `-m model="'dot'"` uses the CoTracker2 initializer. Other names are `cotracker3`, `tapir`, and `bootstapir`. `cotracker3` reuses `checkpoints/scaled_offline.pth` from the download above. The RAFT estimator and refiner are shared:
+DOT (`dot`). `-m model="'dot'"` uses the CoTracker2 initializer. Other names are `cotracker3`, `tapir`, and `bootstapir`. `cotracker3` reuses `checkpoints/scaled_offline.pth` from the download above. The RAFT estimator and refiner are shared. Config json files come from the [DOT repo](https://github.com/16lemoing/dot/tree/main/configs) and sit in `checkpoints` with the weights:
 
 ```shell
 mkdir -p checkpoints
@@ -97,6 +97,12 @@ wget -P checkpoints https://huggingface.co/16lemoing/dot/resolve/main/movi_f_raf
 wget -P checkpoints https://huggingface.co/16lemoing/dot/resolve/main/movi_f_cotracker2_patch_4_wind_8.pth
 wget -P checkpoints https://huggingface.co/16lemoing/dot/resolve/main/panning_movi_e_tapir.pth
 wget -P checkpoints https://huggingface.co/16lemoing/dot/resolve/main/panning_movi_e_plus_bootstapir.pth
+wget -P checkpoints https://raw.githubusercontent.com/16lemoing/dot/main/configs/raft_patch_8.json
+wget -P checkpoints https://raw.githubusercontent.com/16lemoing/dot/main/configs/raft_patch_4_alpha.json
+wget -P checkpoints https://raw.githubusercontent.com/16lemoing/dot/main/configs/cotracker2_patch_4_wind_8.json
+wget -P checkpoints https://raw.githubusercontent.com/16lemoing/dot/main/configs/cotracker3_wind_60.json
+wget -P checkpoints https://raw.githubusercontent.com/16lemoing/dot/main/configs/tapir.json
+wget -P checkpoints https://raw.githubusercontent.com/16lemoing/dot/main/configs/bootstapir.json
 ```
 
 VGGT commercial checkpoint (`vggt`, default `checkpoints/vggt_1B_commercial.pt`):
