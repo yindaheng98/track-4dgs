@@ -3,6 +3,7 @@ from collections.abc import Sequence
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 from matplotlib import colormaps
 
 from track_4dgs.registry import build_point_tracker, get_available_point_trackers
@@ -52,13 +53,21 @@ def draw(pos: torch.Tensor, vis: torch.Tensor, col: torch.Tensor, height: int, w
 
 
 def dense_to_tracks(dense: DenseTrack) -> torch.Tensor:
-    """Convert flow to the demo layout ``[T, H, W, 3]`` of ``[x, y, visibility]``."""
-    _, _, height, width = dense.flow.shape
-    ys = torch.arange(height, device=dense.flow.device, dtype=dense.flow.dtype)
-    xs = torch.arange(width, device=dense.flow.device, dtype=dense.flow.dtype)
+    """Convert flow to the demo layout ``[T, H, W, 3]`` of ``[x, y, visibility]``.
+
+    ``H`` and ``W`` are the source frame size. Model-grid maps are upsampled
+    only for this overlay.
+    """
+    height, width = dense.height, dense.width
+    flow = dense.flow
+    visibility = dense.flow.new_ones(flow.shape[0], *flow.shape[-2:]) if dense.visibility is None else dense.visibility
+    if flow.shape[-2:] != (height, width):
+        flow = F.interpolate(flow, size=(height, width), mode="bilinear", align_corners=False)
+        visibility = F.interpolate(visibility.unsqueeze(1), size=(height, width), mode="bilinear", align_corners=False).squeeze(1)
+    ys = torch.arange(height, device=flow.device, dtype=flow.dtype)
+    xs = torch.arange(width, device=flow.device, dtype=flow.dtype)
     grid_y, grid_x = torch.meshgrid(ys, xs, indexing="ij")
-    visibility = dense.flow.new_ones(dense.flow.shape[0], height, width) if dense.visibility is None else dense.visibility
-    return torch.stack([grid_x + dense.flow[:, 0], grid_y + dense.flow[:, 1], visibility], dim=-1)
+    return torch.stack([grid_x + flow[:, 0], grid_y + flow[:, 1], visibility], dim=-1)
 
 
 def plot_overlay(frames: Sequence[torch.Tensor], tracks: torch.Tensor, overlay_factor: float = 0.75) -> list[torch.Tensor]:

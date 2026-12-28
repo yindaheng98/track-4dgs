@@ -1,7 +1,6 @@
 from collections.abc import Sequence
 
 import torch
-import torch.nn.functional as F
 
 from track_4dgs.tracker import AbstractDensePointTracker, DenseTrack
 
@@ -19,8 +18,8 @@ class DOTDensePointTracker(AbstractDensePointTracker):
 
     ``track_dense`` rolls the video so ``source_index`` is first, calls
     ``get_tracks_from_first_to_every_other_frame``, and rolls the maps back.
-    Flow is ``(dx, dy)`` in the source image's pixels. ``visibility`` and
-    ``confidence`` are the refiner alpha.
+    Flow is ``(dx, dy)`` in the source image's pixels, stored on the model
+    grid. ``visibility`` and ``confidence`` are the refiner alpha.
     """
 
     def __init__(self, model: str = "dot", max_resolution: int | None = None):
@@ -68,9 +67,4 @@ class DOTDensePointTracker(AbstractDensePointTracker):
         disp = disp * disp.new_tensor([(width - 1) / (model_w - 1), (height - 1) / (model_h - 1)])
         disp = disp.permute(0, 3, 1, 2).contiguous()
         alpha = tracks[..., 2]
-        if disp.shape[-2:] != (height, width):
-            disp = F.interpolate(disp, size=(height, width), mode="bilinear", align_corners=True)
-            alpha = F.interpolate(
-                alpha.unsqueeze(1), size=(height, width), mode="bilinear", align_corners=True,
-            ).squeeze(1)
-        return DenseTrack(flow=disp, visibility=alpha, confidence=alpha)
+        return DenseTrack(flow=disp, visibility=alpha, confidence=alpha, height=height, width=width)

@@ -90,8 +90,8 @@ class RAFTPointTracker(AbstractPairDensePointTracker):
     A frame whose long side is already within ``max_resolution`` is not
     resized. A larger frame is shrunk so its long side is at most
     ``max_resolution``. ``track_pair_dense`` runs one RAFT forward and returns the
-    last flow iterate scaled back onto the source frame. Channels are
-    ``(dx, dy)``.
+    last flow iterate on that working grid, with displacements scaled to the
+    source frame's pixels. Channels are ``(dx, dy)``.
 
     RAFT has no occlusion or confidence head, so the dense result has no
     visibility or confidence map.
@@ -133,8 +133,4 @@ class RAFTPointTracker(AbstractPairDensePointTracker):
         )
         flow = flows[-1][0, :, :new_h, :new_w]
         flow = flow * flow.new_tensor([width / new_w, height / new_h]).view(2, 1, 1)
-        if (new_h, new_w) != (height, width):
-            flow = F.interpolate(
-                flow.unsqueeze(0), size=(height, width), mode="bilinear", align_corners=False,
-            ).squeeze(0)
         return flow, None, None
