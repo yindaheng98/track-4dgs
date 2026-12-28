@@ -78,6 +78,45 @@ class DenseTrack:
                 continue
             raise ValueError(f"DenseTrack.{name} must have shape [{time}, {map_height}, {map_width}]")
 
+    @property
+    def flow_full_resolution(self) -> torch.Tensor:
+        """``flow`` on the source grid, with ``(dx, dy)`` in source pixels."""
+        _, _, map_height, map_width = self.flow.shape
+        flow = self.flow
+        if (map_height, map_width) != (self.height, self.width):
+            flow = F.interpolate(
+                flow, size=(self.height, self.width),
+                mode="bilinear", align_corners=False,
+            )
+        return flow * flow.new_tensor([
+            self.width / map_width,
+            self.height / map_height,
+        ]).view(1, 2, 1, 1)
+
+    @property
+    def visibility_full_resolution(self) -> Optional[torch.Tensor]:
+        """``visibility`` on the source grid, or ``None`` if the map is missing."""
+        if self.visibility is None:
+            return None
+        if self.visibility.shape[-2:] == (self.height, self.width):
+            return self.visibility
+        return F.interpolate(
+            self.visibility.unsqueeze(1), size=(self.height, self.width),
+            mode="bilinear", align_corners=False,
+        ).squeeze(1)
+
+    @property
+    def confidence_full_resolution(self) -> Optional[torch.Tensor]:
+        """``confidence`` on the source grid, or ``None`` if the map is missing."""
+        if self.confidence is None:
+            return None
+        if self.confidence.shape[-2:] == (self.height, self.width):
+            return self.confidence
+        return F.interpolate(
+            self.confidence.unsqueeze(1), size=(self.height, self.width),
+            mode="bilinear", align_corners=False,
+        ).squeeze(1)
+
     def sample(self, points: torch.Tensor) -> Track:
         """Sample this dense correspondence at query ``points`` ``[N, 2]`` (x, y).
 

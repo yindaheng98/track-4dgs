@@ -3,7 +3,6 @@ from collections.abc import Sequence
 
 import numpy as np
 import torch
-import torch.nn.functional as F
 from matplotlib import colormaps
 
 from track_4dgs.registry import build_point_tracker, get_available_point_trackers
@@ -52,29 +51,20 @@ def draw(pos: torch.Tensor, vis: torch.Tensor, col: torch.Tensor, height: int, w
     return rgb, nonzero[..., None].float()
 
 
-def dense_to_tracks(dense: DenseTrack) -> torch.Tensor:
-    """Convert flow to the demo layout ``[T, H, W, 3]`` of ``[x, y, visibility]``.
-
-    ``H`` and ``W`` are the source frame size. Model-grid maps are upsampled
-    only for this overlay.
-    """
+def plot_overlay(frames: Sequence[torch.Tensor], dense: DenseTrack, overlay_factor: float = 0.75) -> list[torch.Tensor]:
+    """Overlay rainbow correspondences, using the demo's left-to-right colors."""
     height, width = dense.height, dense.width
-    flow = dense.flow
-    _, _, map_height, map_width = flow.shape
-    visibility = dense.flow.new_ones(flow.shape[0], map_height, map_width) if dense.visibility is None else dense.visibility
-    if (map_height, map_width) != (height, width):
-        flow = F.interpolate(flow, size=(height, width), mode="bilinear", align_corners=False)
-        visibility = F.interpolate(visibility.unsqueeze(1), size=(height, width), mode="bilinear", align_corners=False).squeeze(1)
-    flow = flow * flow.new_tensor([width / map_width, height / map_height]).view(1, 2, 1, 1)
+    flow = dense.flow_full_resolution
+    visibility = (
+        dense.flow.new_ones(flow.shape[0], height, width)
+        if dense.visibility_full_resolution is None
+        else dense.visibility_full_resolution
+    )
     ys = torch.arange(height, device=flow.device, dtype=flow.dtype)
     xs = torch.arange(width, device=flow.device, dtype=flow.dtype)
     grid_y, grid_x = torch.meshgrid(ys, xs, indexing="ij")
-    return torch.stack([grid_x + flow[:, 0], grid_y + flow[:, 1], visibility], dim=-1)
-
-
-def plot_overlay(frames: Sequence[torch.Tensor], tracks: torch.Tensor, overlay_factor: float = 0.75) -> list[torch.Tensor]:
-    """Overlay rainbow correspondences, using the demo's left-to-right colors."""
-    time, height, width, _ = tracks.shape
+    tracks = torch.stack([grid_x + flow[:, 0], grid_y + flow[:, 1], visibility], dim=-1)
+    time = tracks.shape[0]
     flat = tracks.permute(0, 2, 1, 3).reshape(time, -1, 3)
     colors = rainbow_colors(flat.shape[1]).to(flat.device)
     video = []
@@ -90,7 +80,7 @@ def plot_overlay(frames: Sequence[torch.Tensor], tracks: torch.Tensor, overlay_f
 def rendering(frames: Sequence[torch.Tensor], dense: DenseTrack, save: str, overlay_factor: float = 0.75) -> None:
     os.makedirs(save, exist_ok=True)
     print(f"Saving dense tracks of shape {tuple(dense.flow.shape)} to {save}")
-    for frame_idx, frame in enumerate(plot_overlay(frames, dense_to_tracks(dense), overlay_factor)):
+    for frame_idx, frame in enumerate(plot_overlay(frames, dense, overlay_factor)):
         image_tensor_to_pil(frame).save(os.path.join(save, f"{frame_idx + 1:05d}.png"))
 
 
