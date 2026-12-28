@@ -47,10 +47,10 @@ def sample_dense(
 class DenseTrack:
     """Dense correspondence from one source frame to every frame.
 
-    ``flow`` is ``[T, 2, h, w]`` with channels ``(dx, dy)`` in the source
-    image's pixel frame. ``h`` and ``w`` are the stored map size, which may
-    be the model's working resolution. ``height`` and ``width`` are the
-    source frame size that query pixels refer to. ``visibility`` and
+    ``flow`` is ``[T, 2, h, w]`` with channels ``(dx, dy)`` in the stored
+    map's pixels. ``h`` and ``w`` are that map size, which may be the
+    model's working resolution. ``height`` and ``width`` are the source
+    frame size that query pixels refer to. ``visibility`` and
     ``confidence`` are optional ``[T, h, w]`` maps. A missing map is 1 at
     every query point. The source frame itself is included.
     """
@@ -82,13 +82,19 @@ class DenseTrack:
         """Sample this dense correspondence at query ``points`` ``[N, 2]`` (x, y).
 
         ``points`` are pixels in the source frame. Returns a :class:`Track`
-        over every frame. Predicted points are the query plus the sampled
-        flow. A missing visibility or confidence map is 1.
+        over every frame. Sampled flow is scaled from the stored map into
+        source pixels, then added to the query. A missing visibility or
+        confidence map is 1.
         """
         if points.ndim != 2 or points.shape[-1] != 2:
             raise ValueError("points must have shape [N, 2]")
+        _, _, map_height, map_width = self.flow.shape
         displacement = torch.stack([
             sample_dense(flow, points, self.height, self.width) for flow in self.flow
+        ])
+        displacement = displacement * displacement.new_tensor([
+            self.width / map_width,
+            self.height / map_height,
         ])
         pred = points.to(device=displacement.device, dtype=torch.float32) + displacement
         ones = torch.ones(self.flow.shape[0], points.shape[0], device=points.device, dtype=points.dtype)
@@ -156,7 +162,7 @@ class AbstractDensePointTracker(AbstractViewPointTracker):
         """Predict a dense correspondence from ``frames[source_index]`` to every frame.
 
         Frames are RGB ``[3, H, W]``. The returned flow includes the source
-        frame. Displacements are in that frame's pixels. The stored maps may
+        frame. Displacements are in the stored map's pixels. The maps may
         keep the model's working resolution.
         """
         raise NotImplementedError

@@ -18,8 +18,8 @@ class DOTDensePointTracker(AbstractDensePointTracker):
 
     ``track_dense`` rolls the video so ``source_index`` is first, calls
     ``get_tracks_from_first_to_every_other_frame``, and rolls the maps back.
-    Flow is ``(dx, dy)`` in the source image's pixels, stored on the model
-    grid. ``visibility`` and ``confidence`` are the refiner alpha.
+    Flow is ``(dx, dy)`` in the model grid's pixels. ``visibility`` and
+    ``confidence`` are the refiner alpha.
     """
 
     def __init__(self, model: str = "dot", max_resolution: int | None = None):
@@ -64,7 +64,6 @@ class DOTDensePointTracker(AbstractDensePointTracker):
         xs = torch.linspace(0, model_w - 1, model_w, device=tracks.device, dtype=tracks.dtype)
         grid_y, grid_x = torch.meshgrid(ys, xs, indexing="ij")
         disp = tracks[..., :2] - torch.stack([grid_x, grid_y], dim=-1)
-        disp = disp * disp.new_tensor([(width - 1) / (model_w - 1), (height - 1) / (model_h - 1)])
         disp = disp.permute(0, 3, 1, 2).contiguous()
         alpha = tracks[..., 2]
         return DenseTrack(flow=disp, visibility=alpha, confidence=alpha, height=height, width=width)

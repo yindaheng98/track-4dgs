@@ -61,8 +61,8 @@ class AbstractPairDensePointTracker(AbstractDensePointTracker):
             target: torch.Tensor) -> tuple[torch.Tensor, Optional[torch.Tensor], Optional[torch.Tensor]]:
         """Predict one dense correspondence from ``source`` to ``target``.
 
-        Returns ``flow`` ``[2, h, w]`` with displacements in the source
-        frame's pixels, and optional ``visibility`` and ``confidence`` maps
+        Returns ``flow`` ``[2, h, w]`` with displacements in that map's
+        pixels, and optional ``visibility`` and ``confidence`` maps
         ``[h, w]``. ``h`` and ``w`` may be the model's working resolution.
         """
         raise NotImplementedError

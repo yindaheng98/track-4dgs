@@ -60,10 +60,12 @@ def dense_to_tracks(dense: DenseTrack) -> torch.Tensor:
     """
     height, width = dense.height, dense.width
     flow = dense.flow
-    visibility = dense.flow.new_ones(flow.shape[0], *flow.shape[-2:]) if dense.visibility is None else dense.visibility
-    if flow.shape[-2:] != (height, width):
+    _, _, map_height, map_width = flow.shape
+    visibility = dense.flow.new_ones(flow.shape[0], map_height, map_width) if dense.visibility is None else dense.visibility
+    if (map_height, map_width) != (height, width):
         flow = F.interpolate(flow, size=(height, width), mode="bilinear", align_corners=False)
         visibility = F.interpolate(visibility.unsqueeze(1), size=(height, width), mode="bilinear", align_corners=False).squeeze(1)
+    flow = flow * flow.new_tensor([width / map_width, height / map_height]).view(1, 2, 1, 1)
     ys = torch.arange(height, device=flow.device, dtype=flow.dtype)
     xs = torch.arange(width, device=flow.device, dtype=flow.dtype)
     grid_y, grid_x = torch.meshgrid(ys, xs, indexing="ij")
