@@ -39,26 +39,36 @@ def sample_dense(field: torch.Tensor, points: torch.Tensor) -> torch.Tensor:
 class DenseTrack:
     """Dense correspondence from one source frame to every frame.
 
-    ``flow`` is ``[T, 2, H, W]`` with channels ``(dx, dy)`` in the source
-    image's pixel frame. ``H`` and ``W`` match the source frame. ``visibility``
-    and ``confidence`` are optional ``[T, H, W]`` maps. A missing map is 1 at
+    ``flow`` is ``[T, 2, h, w]`` with channels ``(dx, dy)`` in the source
+    image's pixel frame. ``h`` and ``w`` are the stored map size, which may
+    be the model's working resolution. ``height`` and ``width`` are the
+    source frame size that query pixels refer to. ``visibility`` and
+    ``confidence`` are optional ``[T, h, w]`` maps. A missing map is 1 at
     every query point. The source frame itself is included.
     """
 
     flow: torch.Tensor
     visibility: Optional[torch.Tensor] = None
     confidence: Optional[torch.Tensor] = None
+    height: Optional[int] = None
+    width: Optional[int] = None
 
     def __post_init__(self):
         if self.flow.ndim != 4 or self.flow.shape[1] != 2:
-            raise ValueError("DenseTrack.flow must have shape [T, 2, H, W]")
-        time, _, height, width = self.flow.shape
+            raise ValueError("DenseTrack.flow must have shape [T, 2, h, w]")
+        time, _, map_height, map_width = self.flow.shape
+        height = map_height if self.height is None else int(self.height)
+        width = map_width if self.width is None else int(self.width)
+        if height <= 0 or width <= 0:
+            raise ValueError("DenseTrack height and width must be positive")
+        object.__setattr__(self, "height", height)
+        object.__setattr__(self, "width", width)
         for name, field in (("visibility", self.visibility), ("confidence", self.confidence)):
             if field is None:
                 continue
-            if field.ndim == 3 and tuple(field.shape) == (time, height, width):
+            if field.ndim == 3 and tuple(field.shape) == (time, map_height, map_width):
                 continue
-            raise ValueError(f"DenseTrack.{name} must have shape [{time}, {height}, {width}]")
+            raise ValueError(f"DenseTrack.{name} must have shape [{time}, {map_height}, {map_width}]")
 
     def sample(self, points: torch.Tensor) -> Track:
         """Sample this dense correspondence at query ``points`` ``[N, 2]`` (x, y).
