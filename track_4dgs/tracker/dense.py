@@ -10,15 +10,23 @@ from .singleview import AbstractViewPointTracker
 from .tracker import Track
 
 
-def sample_dense(field: torch.Tensor, points: torch.Tensor) -> torch.Tensor:
+def sample_dense(
+        field: torch.Tensor,
+        points: torch.Tensor,
+        height: Optional[int] = None,
+        width: Optional[int] = None) -> torch.Tensor:
     """Bilinear-sample ``field`` at pixel coordinates ``points``.
 
-    ``field`` is ``[C, H, W]`` or ``[H, W]``. ``points`` is ``[N, 2]`` as
-    ``(x, y)``. The result is ``[N, C]`` (``C`` is 1 for a ``[H, W]`` map).
+    ``field`` is ``[C, h, w]`` or ``[h, w]``. ``points`` is ``[N, 2]`` as
+    ``(x, y)``. ``height`` and ``width`` are the pixel frame those points
+    refer to; they default to the field size. The result is ``[N, C]``
+    (``C`` is 1 for a ``[h, w]`` map).
     """
     if field.ndim == 2:
         field = field.unsqueeze(0)
-    _, height, width = field.shape
+    _, field_height, field_width = field.shape
+    height = field_height if height is None else int(height)
+    width = field_width if width is None else int(width)
     points = points.to(device=field.device, dtype=torch.float32)
     grid = torch.stack([
         (points[:, 0] + 0.5) / width,
@@ -73,20 +81,22 @@ class DenseTrack:
     def sample(self, points: torch.Tensor) -> Track:
         """Sample this dense correspondence at query ``points`` ``[N, 2]`` (x, y).
 
-        Returns a :class:`Track` over every frame. Predicted points are the
-        query plus the sampled flow. A missing visibility or confidence map
-        is 1.
+        ``points`` are pixels in the source frame. Returns a :class:`Track`
+        over every frame. Predicted points are the query plus the sampled
+        flow. A missing visibility or confidence map is 1.
         """
         if points.ndim != 2 or points.shape[-1] != 2:
             raise ValueError("points must have shape [N, 2]")
-        displacement = torch.stack([sample_dense(flow, points) for flow in self.flow])
+        displacement = torch.stack([
+            sample_dense(flow, points, self.height, self.width) for flow in self.flow
+        ])
         pred = points.to(device=displacement.device, dtype=torch.float32) + displacement
         ones = torch.ones(self.flow.shape[0], points.shape[0], device=points.device, dtype=points.dtype)
         visibility = ones if self.visibility is None else torch.stack([
-            sample_dense(frame, points).squeeze(-1) for frame in self.visibility
+            sample_dense(frame, points, self.height, self.width).squeeze(-1) for frame in self.visibility
         ]).to(ones)
         confidence = ones if self.confidence is None else torch.stack([
-            sample_dense(frame, points).squeeze(-1) for frame in self.confidence
+            sample_dense(frame, points, self.height, self.width).squeeze(-1) for frame in self.confidence
         ]).to(ones)
         return Track(
             points=pred.to(device=points.device, dtype=points.dtype),
@@ -146,7 +156,8 @@ class AbstractDensePointTracker(AbstractViewPointTracker):
         """Predict a dense correspondence from ``frames[source_index]`` to every frame.
 
         Frames are RGB ``[3, H, W]``. The returned flow includes the source
-        frame and uses that frame's resolution and pixel coordinates.
+        frame. Displacements are in that frame's pixels. The stored maps may
+        keep the model's working resolution.
         """
         raise NotImplementedError
 
@@ -172,16 +183,17 @@ class AbstractPairDensePointTracker(AbstractDensePointTracker):
                 confidence.append(None)
                 continue
             pair_flow, pair_visibility, pair_confidence = self.track_pair_dense(source, frame)
-            assert pair_flow.ndim == 3 and tuple(pair_flow.shape) == (2, height, width)
+            assert pair_flow.ndim == 3 and pair_flow.shape[0] == 2
+            pair_hw = tuple(pair_flow.shape[-2:])
             if pair_visibility is not None:
-                assert pair_visibility.ndim == 2 and tuple(pair_visibility.shape) == (height, width)
+                assert pair_visibility.ndim == 2 and tuple(pair_visibility.shape) == pair_hw
             if pair_confidence is not None:
-                assert pair_confidence.ndim == 2 and tuple(pair_confidence.shape) == (height, width)
+                assert pair_confidence.ndim == 2 and tuple(pair_confidence.shape) == pair_hw
             flow.append(pair_flow)
             visibility.append(pair_visibility)
             confidence.append(pair_confidence)
         if all(item is None for item in flow):
-            flow = source.new_zeros(1, 2, *source.shape[-2:])
+            flow = source.new_zeros(1, 2, height, width)
         else:
             flow[source_index] = torch.zeros_like(next(item for item in flow if item is not None))
             flow = torch.stack(flow)
@@ -195,7 +207,7 @@ class AbstractPairDensePointTracker(AbstractDensePointTracker):
         else:
             confidence[source_index] = torch.ones_like(next(item for item in confidence if item is not None))
             confidence = torch.stack(confidence)
-        return DenseTrack(flow=flow, visibility=visibility, confidence=confidence)
+        return DenseTrack(flow=flow, visibility=visibility, confidence=confidence, height=height, width=width)
 
     @abstractmethod
     def track_pair_dense(
@@ -204,7 +216,8 @@ class AbstractPairDensePointTracker(AbstractDensePointTracker):
             target: torch.Tensor) -> tuple[torch.Tensor, Optional[torch.Tensor], Optional[torch.Tensor]]:
         """Predict one dense correspondence from ``source`` to ``target``.
 
-        Returns ``flow`` ``[2, H, W]`` in the source frame's pixels, and
-        optional ``visibility`` and ``confidence`` maps ``[H, W]``.
+        Returns ``flow`` ``[2, h, w]`` with displacements in the source
+        frame's pixels, and optional ``visibility`` and ``confidence`` maps
+        ``[h, w]``. ``h`` and ``w`` may be the model's working resolution.
         """
         raise NotImplementedError
