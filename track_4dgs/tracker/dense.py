@@ -78,6 +78,10 @@ class DenseTrack:
                 continue
             raise ValueError(f"DenseTrack.{name} must have shape [{time}, {map_height}, {map_width}]")
 
+    def __len__(self) -> int:
+        """Number of frames in this dense correspondence."""
+        return int(self.flow.shape[0])
+
     def __getitem__(self, index) -> "DenseTrack":
         """Select frames along the time dimension.
 
