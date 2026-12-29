@@ -157,27 +157,33 @@ class DenseTrack:
         """
         if points.ndim != 2 or points.shape[-1] != 2:
             raise ValueError("points must have shape [N, 2]")
+        if len(self) != 1:
+            tracks = [self[index].sample(points) for index in range(len(self))]
+            return Track(
+                points=torch.cat([track.points for track in tracks]),
+                visibility=torch.cat([track.visibility for track in tracks]),
+                confidence=torch.cat([track.confidence for track in tracks]),
+                mask=torch.cat([track.mask for track in tracks]),
+            )
         flow = self.flow
         visibility = self.visibility
         confidence = self.confidence
         _, _, map_height, map_width = flow.shape
-        displacement = torch.stack([
-            sample_dense(frame, points, self.height, self.width) for frame in flow
-        ])
+        displacement = sample_dense(flow.squeeze(0), points, self.height, self.width)
         displacement = displacement * displacement.new_tensor([
             self.width / map_width,
             self.height / map_height,
         ])
         pred = points.to(device=displacement.device, dtype=torch.float32) + displacement
-        ones = torch.ones(len(self), points.shape[0], device=points.device, dtype=points.dtype)
-        visibility = ones if visibility is None else torch.stack([
-            sample_dense(frame, points, self.height, self.width).squeeze(-1) for frame in visibility
-        ]).to(ones)
-        confidence = ones if confidence is None else torch.stack([
-            sample_dense(frame, points, self.height, self.width).squeeze(-1) for frame in confidence
-        ]).to(ones)
+        ones = torch.ones(1, points.shape[0], device=points.device, dtype=points.dtype)
+        visibility = ones if visibility is None else sample_dense(
+            visibility.squeeze(0), points, self.height, self.width
+        ).squeeze(-1).to(ones).unsqueeze(0)
+        confidence = ones if confidence is None else sample_dense(
+            confidence.squeeze(0), points, self.height, self.width
+        ).squeeze(-1).to(ones).unsqueeze(0)
         return Track(
-            points=pred.to(device=points.device, dtype=points.dtype),
+            points=pred.unsqueeze(0).to(device=points.device, dtype=points.dtype),
             visibility=visibility,
             confidence=confidence,
             mask=torch.ones(ones.shape, dtype=torch.bool, device=points.device),
