@@ -55,17 +55,14 @@ def plot_overlay(frames: Sequence[torch.Tensor], dense: DenseTrack, overlay_fact
     """Overlay rainbow correspondences, using the demo's left-to-right colors."""
     height, width = dense.height, dense.width
     flow = dense.flow_full_resolution
-    visibility = (
-        dense.flow.new_ones(flow.shape[0], height, width)
-        if dense.visibility_full_resolution is None
-        else dense.visibility_full_resolution
-    )
+    visibility = dense.visibility_full_resolution
+    if visibility is None:
+        visibility = flow.new_ones(len(dense), height, width)
     ys = torch.arange(height, device=flow.device, dtype=flow.dtype)
     xs = torch.arange(width, device=flow.device, dtype=flow.dtype)
     grid_y, grid_x = torch.meshgrid(ys, xs, indexing="ij")
     tracks = torch.stack([grid_x + flow[:, 0], grid_y + flow[:, 1], visibility], dim=-1)
-    time = tracks.shape[0]
-    flat = tracks.permute(0, 2, 1, 3).reshape(time, -1, 3)
+    flat = tracks.permute(0, 2, 1, 3).reshape(len(dense), -1, 3)
     colors = rainbow_colors(flat.shape[1]).to(flat.device)
     video = []
     for index, frame in enumerate(frames):

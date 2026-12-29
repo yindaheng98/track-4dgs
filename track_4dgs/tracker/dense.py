@@ -62,9 +62,10 @@ class DenseTrack:
     width: Optional[int] = None
 
     def __post_init__(self):
-        if self.flow.ndim != 4 or self.flow.shape[1] != 2:
+        flow = self.flow
+        if flow.ndim != 4 or flow.shape[1] != 2:
             raise ValueError("DenseTrack.flow must have shape [T, 2, h, w]")
-        time, _, map_height, map_width = self.flow.shape
+        time, _, map_height, map_width = flow.shape
         height = map_height if self.height is None else int(self.height)
         width = map_width if self.width is None else int(self.width)
         if height <= 0 or width <= 0:
@@ -108,8 +109,8 @@ class DenseTrack:
     @property
     def flow_full_resolution(self) -> torch.Tensor:
         """``flow`` on the source grid, with ``(dx, dy)`` in source pixels."""
-        _, _, map_height, map_width = self.flow.shape
         flow = self.flow
+        _, _, map_height, map_width = flow.shape
         if (map_height, map_width) != (self.height, self.width):
             flow = F.interpolate(
                 flow, size=(self.height, self.width),
@@ -123,24 +124,26 @@ class DenseTrack:
     @property
     def visibility_full_resolution(self) -> Optional[torch.Tensor]:
         """``visibility`` on the source grid, or ``None`` if the map is missing."""
-        if self.visibility is None:
+        visibility = self.visibility
+        if visibility is None:
             return None
-        if self.visibility.shape[-2:] == (self.height, self.width):
-            return self.visibility
+        if visibility.shape[-2:] == (self.height, self.width):
+            return visibility
         return F.interpolate(
-            self.visibility.unsqueeze(1), size=(self.height, self.width),
+            visibility.unsqueeze(1), size=(self.height, self.width),
             mode="bilinear", align_corners=False,
         ).squeeze(1)
 
     @property
     def confidence_full_resolution(self) -> Optional[torch.Tensor]:
         """``confidence`` on the source grid, or ``None`` if the map is missing."""
-        if self.confidence is None:
+        confidence = self.confidence
+        if confidence is None:
             return None
-        if self.confidence.shape[-2:] == (self.height, self.width):
-            return self.confidence
+        if confidence.shape[-2:] == (self.height, self.width):
+            return confidence
         return F.interpolate(
-            self.confidence.unsqueeze(1), size=(self.height, self.width),
+            confidence.unsqueeze(1), size=(self.height, self.width),
             mode="bilinear", align_corners=False,
         ).squeeze(1)
 
@@ -154,21 +157,24 @@ class DenseTrack:
         """
         if points.ndim != 2 or points.shape[-1] != 2:
             raise ValueError("points must have shape [N, 2]")
-        _, _, map_height, map_width = self.flow.shape
+        flow = self.flow
+        visibility = self.visibility
+        confidence = self.confidence
+        _, _, map_height, map_width = flow.shape
         displacement = torch.stack([
-            sample_dense(flow, points, self.height, self.width) for flow in self.flow
+            sample_dense(frame, points, self.height, self.width) for frame in flow
         ])
         displacement = displacement * displacement.new_tensor([
             self.width / map_width,
             self.height / map_height,
         ])
         pred = points.to(device=displacement.device, dtype=torch.float32) + displacement
-        ones = torch.ones(self.flow.shape[0], points.shape[0], device=points.device, dtype=points.dtype)
-        visibility = ones if self.visibility is None else torch.stack([
-            sample_dense(frame, points, self.height, self.width).squeeze(-1) for frame in self.visibility
+        ones = torch.ones(len(self), points.shape[0], device=points.device, dtype=points.dtype)
+        visibility = ones if visibility is None else torch.stack([
+            sample_dense(frame, points, self.height, self.width).squeeze(-1) for frame in visibility
         ]).to(ones)
-        confidence = ones if self.confidence is None else torch.stack([
-            sample_dense(frame, points, self.height, self.width).squeeze(-1) for frame in self.confidence
+        confidence = ones if confidence is None else torch.stack([
+            sample_dense(frame, points, self.height, self.width).squeeze(-1) for frame in confidence
         ]).to(ones)
         return Track(
             points=pred.to(device=points.device, dtype=points.dtype),
