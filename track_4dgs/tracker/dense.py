@@ -78,6 +78,29 @@ class DenseTrack:
                 continue
             raise ValueError(f"DenseTrack.{name} must have shape [{time}, {map_height}, {map_width}]")
 
+    def __getitem__(self, index) -> "DenseTrack":
+        """Select frames along the time dimension.
+
+        An integer index keeps a single frame and restores the leading time
+        axis, so the result is still a :class:`DenseTrack` with ``T = 1``.
+        """
+        flow = self.flow[index]
+        visibility = None if self.visibility is None else self.visibility[index]
+        confidence = None if self.confidence is None else self.confidence[index]
+        if flow.ndim == 3:
+            flow = flow.unsqueeze(0)
+            if visibility is not None:
+                visibility = visibility.unsqueeze(0)
+            if confidence is not None:
+                confidence = confidence.unsqueeze(0)
+        return DenseTrack(
+            flow=flow,
+            visibility=visibility,
+            confidence=confidence,
+            height=self.height,
+            width=self.width,
+        )
+
     @property
     def flow_full_resolution(self) -> torch.Tensor:
         """``flow`` on the source grid, with ``(dx, dy)`` in source pixels."""
