@@ -7,12 +7,12 @@ from typing import Optional
 
 import numpy as np
 import torch
-from gaussian_splatting.camera import Camera, build_camera
-from gaussian_splatting.utils import focal2fov
+from gaussian_splatting.dataset import CameraDataset
 
 from ..dataset import AbstractGroupArgsDataset, AbstractLazyLoadDataset, Supervision
 from ..tracker import Query, Track, Track3D
 from ..utils import project_frames, sample_c2ws
+from .frame import BlenderFrame
 from .kernels import SurfaceBinding, project_visibility, sample_near_surface, track_bind_points
 from .render_server import RenderServer
 from .tracker import BlenderPointTracker
@@ -86,22 +86,11 @@ class BlenderScene:
             frame_start=self.frame_start, frame_end=self.frame_end, frame_step=self.frame_step,
         ).to(device)
 
-    def camera(self, c2w: torch.Tensor, device) -> Camera:
-        """One 3DGS camera for this OpenCV pose. The image is filled in later."""
+    def render_image(self, c2w: torch.Tensor, frame: int, device) -> torch.Tensor:
+        """Render one still for this OpenCV pose.
 
-        w2c = torch.linalg.inv(c2w.detach().to(dtype=torch.float32))
-        return build_camera(
-            image_height=self.height,
-            image_width=self.width,
-            FoVx=focal2fov(self.focal, self.width),
-            FoVy=focal2fov(self.focal, self.height),
-            R=w2c[:3, :3].contiguous(),
-            T=w2c[:3, 3].contiguous(),
-            device=device,
-        )
-
-    def render_camera(self, camera: Camera, c2w: torch.Tensor, frame: int, device) -> Camera:
-        """Render one still and attach it to ``camera``."""
+        Returns ``(3, H, W)`` float32 RGB in ``[0, 1]`` on ``device``.
+        """
 
         if self.render_server is None:
             raise ValueError("render_server is unset")
@@ -109,13 +98,12 @@ class BlenderScene:
         reply = self.render_server.render(RenderRequest(
             blend=self.blend, frame=frame, width=self.width, height=self.height, focal=float(self.focal), c2w=pose,
         ))
-        rgb = torch.from_numpy(np.ascontiguousarray(reply.rgb)).permute(2, 0, 1).to(device=device, dtype=torch.float32)
-        return camera._replace(ground_truth_image=rgb)
+        return torch.from_numpy(np.ascontiguousarray(reply.rgb)).permute(2, 0, 1).to(device=device, dtype=torch.float32)
 
-    def sample_cameras(self, tracker: BlenderPointTracker, device) -> list[list[Camera]]:
+    def sample_cameras(self, tracker: BlenderPointTracker, device) -> list[BlenderFrame]:
         """Sample the views and render one still per view and frame.
 
-        Returns one still per view for each exported frame.
+        Returns one :class:`BlenderFrame` per exported frame.
         The view count may be smaller than ``n_cameras``.
         The draw continues ``rng``.
         """
@@ -124,13 +112,19 @@ class BlenderScene:
         c2ws = sample_c2ws(
             self.n_cameras, self.center, self.radius, self.axis,
             self.cap_angle, self.spacing, device, self.rng)
-        cameras = [self.camera(c2ws[view_index], device) for view_index in range(int(c2ws.shape[0]))]
         return [
-            [self.render_camera(cameras[view_index], c2ws[view_index], frame, device) for view_index in range(len(cameras))]
+            BlenderFrame(
+                images=[self.render_image(c2ws[view_index], frame, device) for view_index in range(int(c2ws.shape[0]))],
+                c2ws=c2ws,
+                height=self.height,
+                width=self.width,
+                focal=self.focal,
+                device=device,
+            )
             for frame in frame_numbers
         ]
 
-    def sample_points(self, tracker: BlenderPointTracker, frames: Sequence[list[Camera]]) -> tuple[Query, SurfaceBinding]:
+    def sample_points(self, tracker: BlenderPointTracker, frames: Sequence[CameraDataset]) -> tuple[Query, SurfaceBinding]:
         """Sample a surface binding on the init frame and project it into ``frames``."""
 
         n_frames = tracker.n_frames
