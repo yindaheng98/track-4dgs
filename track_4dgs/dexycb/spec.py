@@ -7,7 +7,8 @@ from typing import Optional
 import torch
 
 from ..blender.kernels import project_visibility, sample_near_surface, track_bind_points
-from ..tracker import Query, Track
+from ..dataset.supervision import Supervision
+from ..tracker import Query, Track, Track3D
 from ..utils import project_frames, selected_frame_indices
 from .camera import load_extrinsics, load_intrinsics
 from .frame import DexYCBCameraSpec, DexYCBFrame
@@ -120,7 +121,7 @@ class DexYCBSpec:
         frames = [DexYCBFrame(specs, load_depth=self.load_depth, device=device) for specs in camera_specs]
         return frames, meta
 
-    def load(self, device) -> tuple[Query, list[DexYCBFrame], list[Track]]:
+    def load(self, device) -> Supervision:
         frames, meta = self.load_frames(device)
         indices = selected_frame_indices(self.frame_start, self.frame_end, self.frame_step, int(meta["num_frames"]))
         hand_verts, hand_faces = posed_mano_meshes(
@@ -172,4 +173,9 @@ class DexYCBSpec:
                 )
                 for view_index in range(n_views)
             ]
-        return query, frames, tracks
+        return Supervision(
+            query=query,
+            frames=frames,
+            tracks=tracks,
+            track3d=Track3D.from_xyz(worlds),
+        )

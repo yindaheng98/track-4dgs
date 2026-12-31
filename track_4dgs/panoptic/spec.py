@@ -8,7 +8,8 @@ from typing import Optional
 import numpy as np
 import torch
 from ..dexycb.trajectory import query_and_tracks_from_trajectories
-from ..tracker import Query, Track
+from ..dataset.supervision import Supervision
+from ..tracker import Track3D
 from ..utils import full_proj_transform, opencv_undistort_grid, project_in_frustum, selected_frame_indices
 from .body import sample_body_surface
 from .frame import PanopticCameraSpec, PanopticFrame, PanopticFrames
@@ -305,7 +306,7 @@ class PanopticSpec:
             if self.init_dataset_index >= n_frames:
                 raise ValueError("--init-dataset-index must index one frame")
 
-    def load(self, device) -> tuple[Query, PanopticFrames, list[Track]]:
+    def load(self, device) -> Supervision:
         cameras = load_hd_cameras(self.sequence)
         if self.view_indices is not None:
             if any(index >= len(cameras) for index in self.view_indices):
@@ -374,4 +375,9 @@ class PanopticSpec:
             [camera.height for camera in cameras],
             start_indices,
         )
-        return query, frames, tracks
+        return Supervision(
+            query=query,
+            frames=frames,
+            tracks=tracks,
+            track3d=Track3D.from_xyz(worlds),
+        )

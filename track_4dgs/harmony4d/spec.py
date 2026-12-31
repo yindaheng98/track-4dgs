@@ -10,7 +10,8 @@ import torch
 from gaussian_splatting.dataset.colmap.read_write_model import qvec2rotmat
 
 from ..dexycb.trajectory import query_and_tracks_from_trajectories
-from ..tracker import Query, Track
+from ..dataset.supervision import Supervision
+from ..tracker import Track3D
 from ..utils import fisheye_undistort_grid, selected_frame_indices
 from .body import DEFAULT_SMPL_FACES, DEFAULT_SMPL_FACES_URL, load_body_surface
 from .frame import Harmony4DFrame, HarmonyCameraSpec
@@ -275,7 +276,7 @@ class Harmony4DSpec:
             if self.init_dataset_index >= n_frames:
                 raise ValueError("--init-dataset-index must index one frame")
 
-    def load(self, device) -> tuple[Query, list[Harmony4DFrame], list[Track]]:
+    def load(self, device) -> Supervision:
         views, num_frames = load_views(self.sequence)
         if self.view_indices is not None:
             if any(index >= len(views) for index in self.view_indices):
@@ -343,4 +344,9 @@ class Harmony4DSpec:
             [view.height for view in views],
             start_indices,
         )
-        return query, frames, tracks
+        return Supervision(
+            query=query,
+            frames=frames,
+            tracks=tracks,
+            track3d=Track3D.from_xyz(worlds),
+        )

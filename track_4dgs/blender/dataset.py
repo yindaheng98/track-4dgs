@@ -10,8 +10,8 @@ import torch
 from gaussian_splatting.camera import Camera, build_camera
 from gaussian_splatting.utils import focal2fov
 
-from ..dataset import AbstractGroupArgsDataset, AbstractLazyLoadDataset
-from ..tracker import Query, Track
+from ..dataset import AbstractGroupArgsDataset, AbstractLazyLoadDataset, Supervision
+from ..tracker import Query, Track, Track3D
 from ..utils import project_frames, sample_c2ws
 from .kernels import SurfaceBinding, project_visibility, sample_near_surface, track_bind_points
 from .render_server import RenderServer
@@ -28,7 +28,7 @@ class BlenderScene:
     """One blend file and how to film it.
 
     This is not a :class:`~track_4dgs.dataset.PointSampleSpec`.
-    :meth:`load` returns the query, the stills, and the tracks of the sampled surface binding together.
+    :meth:`load` returns one :class:`~track_4dgs.dataset.supervision.Supervision` of the sampled surface binding.
     A :class:`~track_4dgs.dataset.PointSampleSpec` reads the query in :meth:`~track_4dgs.dataset.PointSampleSpec.load_query` and tracks it when ``tracker`` is set.
 
     Construction records the arguments. ``blender`` is the Blender executable.
@@ -145,7 +145,7 @@ class BlenderScene:
         frame_indices = torch.full((binding.xyz.shape[0],), self.init_dataset_index, dtype=torch.long, device=binding.xyz.device)
         return Query.from_projection(binding.xyz, frames, frame_indices), binding
 
-    def load(self, device) -> tuple[Query, list[list[Camera]], list[Track]]:
+    def load(self, device) -> Supervision:
         """Render stills and replay the sampled surface binding into tracks.
 
         The mesh export supplies posed vertices. Tracks do not call the point tracker.
@@ -154,7 +154,9 @@ class BlenderScene:
         :func:`~track_4dgs.utils.project_frames` turns the world positions into pixels.
         Track visibility is that occlusion. The mask is true when the point is in front of the camera.
         The bound triangle is not an occluder.
-        Returns one :class:`~track_4dgs.tracker.tracker.Track` per view.
+        Returns one :class:`~track_4dgs.dataset.supervision.Supervision`.
+        ``tracks`` holds one :class:`~track_4dgs.tracker.tracker.Track` per view.
+        ``track3d`` stores the posed world points.
         ``confidence`` is one.
         A ``ValueError`` from the camera or point sample draws another pose from ``rng``.
         ``retries`` draws are tried. It defaults to 8.
@@ -190,7 +192,12 @@ class BlenderScene:
                 )
                 for view_index in range(n_views)
             ]
-            return query, frames, tracks
+            return Supervision(
+                query=query,
+                frames=frames,
+                tracks=tracks,
+                track3d=Track3D.from_xyz(worlds),
+            )
 
 
 class BlenderDataset(AbstractLazyLoadDataset[BlenderScene], AbstractGroupArgsDataset):
