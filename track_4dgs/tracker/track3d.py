@@ -7,7 +7,7 @@ import torch
 from gaussian_splatting import Camera
 from gaussian_splatting.dataset import CameraDataset
 
-from ..utils import triangulate, triangulate_ls, triangulate_ransac
+from ..utils import fill_invalid, triangulate, triangulate_ls, triangulate_ransac
 from .tracker import Track, TrackFrame
 
 
@@ -15,9 +15,10 @@ from .tracker import Track, TrackFrame
 class Track3DFrame:
     """Triangulated points for one frame.
 
-    ``points`` is ``[V, 3]`` world coordinates of valid points. ``errors`` is
-    ``[V, 2*S]`` solver residual for those points. ``valid_mask`` is ``[N]``
-    bool validity from the triangulation solve.
+    ``points`` is ``[N, 3]`` world coordinates. Invalid points are NaN.
+    ``errors`` is ``[N, 2*S]`` solver residual. Invalid residuals are positive
+    infinity. ``valid_mask`` is ``[N]`` bool validity from the triangulation
+    solve.
     """
 
     points: torch.Tensor
@@ -26,17 +27,19 @@ class Track3DFrame:
 
     def __post_init__(self):
         if self.points.ndim != 2 or self.points.shape[-1] != 3:
-            raise ValueError("Track3DFrame.points must have shape [V, 3]")
+            raise ValueError("Track3DFrame.points must have shape [N, 3]")
         if not torch.is_floating_point(self.points):
             raise TypeError("Track3DFrame.points must be a floating point tensor")
         if self.errors.ndim != 2:
-            raise ValueError("Track3DFrame.errors must have shape [V, 2*S]")
+            raise ValueError("Track3DFrame.errors must have shape [N, 2*S]")
         if self.errors.shape[0] != self.points.shape[0]:
             raise ValueError("Track3DFrame.errors must match Track3DFrame.points first dimension")
         if not torch.is_floating_point(self.errors):
             raise TypeError("Track3DFrame.errors must be a floating point tensor")
         if self.valid_mask.ndim != 1:
             raise ValueError("Track3DFrame.valid_mask must have shape [N]")
+        if self.valid_mask.shape[0] != self.points.shape[0]:
+            raise ValueError("Track3DFrame.valid_mask must match Track3DFrame.points first dimension")
         if self.valid_mask.dtype != torch.bool:
             raise TypeError("Track3DFrame.valid_mask must be a boolean tensor")
 
@@ -113,6 +116,8 @@ class Track3DFrame:
         """
         coords, weights = cls.observations(tracks, cameras)
         points, errors, valid_mask = triangulate_ls(coords, weights, cameras, **kwargs)
+        points = fill_invalid(points, valid_mask, float("nan"))
+        errors = fill_invalid(errors, valid_mask, float("inf"))
         return cls(points=points, errors=errors, valid_mask=valid_mask)
 
     @classmethod
@@ -127,6 +132,8 @@ class Track3DFrame:
         """
         coords, weights = cls.observations(tracks, cameras)
         points, errors, valid_mask = triangulate(coords, weights, cameras, **kwargs)
+        points = fill_invalid(points, valid_mask, float("nan"))
+        errors = fill_invalid(errors, valid_mask, float("inf"))
         return cls(points=points, errors=errors, valid_mask=valid_mask)
 
     @classmethod
@@ -141,6 +148,8 @@ class Track3DFrame:
         """
         coords, weights = cls.observations(tracks, cameras)
         points, errors, valid_mask = triangulate_ransac(coords, weights, cameras, **kwargs)
+        points = fill_invalid(points, valid_mask, float("nan"))
+        errors = fill_invalid(errors, valid_mask, float("inf"))
         return cls(points=points, errors=errors, valid_mask=valid_mask)
 
 
@@ -148,9 +157,10 @@ class Track3DFrame:
 class Track3D:
     """Triangulated query locations over a frame sequence.
 
-    ``points`` is ``[D, V, 3]`` world coordinates of valid points. ``errors``
-    is ``[D, V, 2*S]`` solver residual for those points. ``valid_mask`` is
-    ``[D, N]`` bool validity from the triangulation solve.
+    ``points`` is ``[D, N, 3]`` world coordinates. Invalid points are NaN.
+    ``errors`` is ``[D, N, 2*S]`` solver residual. Invalid residuals are
+    positive infinity. ``valid_mask`` is ``[D, N]`` bool validity from the
+    triangulation solve.
     """
 
     points: torch.Tensor
@@ -159,19 +169,19 @@ class Track3D:
 
     def __post_init__(self):
         if self.points.ndim != 3 or self.points.shape[-1] != 3:
-            raise ValueError("Track3D.points must have shape [D, V, 3]")
+            raise ValueError("Track3D.points must have shape [D, N, 3]")
         if not torch.is_floating_point(self.points):
             raise TypeError("Track3D.points must be a floating point tensor")
         if self.errors.ndim != 3:
-            raise ValueError("Track3D.errors must have shape [D, V, 2*S]")
+            raise ValueError("Track3D.errors must have shape [D, N, 2*S]")
         if self.errors.shape[:2] != self.points.shape[:2]:
             raise ValueError("Track3D.errors must match Track3D.points first two dimensions")
         if not torch.is_floating_point(self.errors):
             raise TypeError("Track3D.errors must be a floating point tensor")
         if self.valid_mask.ndim != 2:
             raise ValueError("Track3D.valid_mask must have shape [D, N]")
-        if self.valid_mask.shape[0] != self.points.shape[0]:
-            raise ValueError("Track3D.valid_mask must match Track3D.points frame count")
+        if self.valid_mask.shape != self.points.shape[:2]:
+            raise ValueError("Track3D.valid_mask must match Track3D.points first two dimensions")
         if self.valid_mask.dtype != torch.bool:
             raise TypeError("Track3D.valid_mask must be a boolean tensor")
 

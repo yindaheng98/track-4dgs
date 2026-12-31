@@ -1,3 +1,4 @@
+from .fill import fill_invalid
 from .fisheye import fisheye_undistort_grid, opencv_undistort_grid
 from .frames import selected_frame_indices
 from .project import (
@@ -14,6 +15,7 @@ from .triangulate_ls import triangulate_ls
 from .triangulate_ransac import triangulate_ransac
 
 __all__ = [
+    "fill_invalid",
     "fisheye_undistort_grid",
     "opencv_undistort_grid",
     "full_proj_transform",
