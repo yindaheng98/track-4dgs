@@ -348,7 +348,7 @@ class PanopticSpec:
         frames = PanopticFrames(panoptic_frames)
         _, _, xyz = load_body_tracks(cameras, selected, poses)
         people = xyz.shape[1] // BODY_JOINT_COUNT
-        points, visibility, in_front = sample_body_surface(
+        worlds, points, visibility, in_front = sample_body_surface(
             xyz.view(len(selected), people, BODY_JOINT_COUNT, 3),
             frames,
             self.init_dataset_index,

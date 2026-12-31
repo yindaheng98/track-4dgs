@@ -313,7 +313,7 @@ class Harmony4DSpec:
                     pose_frame=pose_frame,
                 ))
         frames = [Harmony4DFrame(specs, device=device) for specs in camera_specs]
-        points, visibility, in_front = load_body_surface(
+        worlds, points, visibility, in_front = load_body_surface(
             self.sequence,
             indices,
             frames,

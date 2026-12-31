@@ -78,13 +78,14 @@ def load_body_surface(
         outward_distance: float,
         occlusion_eps: float,
         device,
-) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     """Project ``num_points`` body-surface samples into every view.
 
     Vertices come from ``processed_data/smpl`` and are already posed. They are
     moved into the COLMAP world before sampling, so the cameras can be used as
     stored. The hand is removed with :func:`body_face_mask` on the query frame.
-    Returns pixels ``(V, D, N, 2)``, occlusion ``(V, D, N)``, and a mask ``(V, D, N)``.
+    Returns world points ``(D, N, 3)``, pixels ``(V, D, N, 2)``, occlusion ``(V, D, N)``,
+    and a mask ``(V, D, N)``.
     The mask is true when the point is in front of the camera. A pixel outside the image stays true.
     """
 
@@ -148,7 +149,7 @@ def sample_posed_surface(
         outward_distance: float,
         occlusion_eps: float,
         face_mask: torch.Tensor | None = None,
-) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     """Draw ``num_points`` on the query frame and project them through every view.
 
     ``verts`` lists per-person ``(F, V_i, 3)`` positions already in the camera world.
@@ -156,7 +157,8 @@ def sample_posed_surface(
     packed-triangle mask taken by :func:`~track_4dgs.blender.kernels.sample_near_surface`.
     A point is kept when it lies in at least ``in_frustum_cameras`` frustums and at least
     ``unoccluded_cameras`` of those cameras leave it unoccluded, then carried with that triangle.
-    Returns pixels ``(V, F, N, 2)``, occlusion ``(V, F, N)``, and a mask ``(V, F, N)``.
+    Returns world points ``(F, N, 3)``, pixels ``(V, F, N, 2)``, occlusion ``(V, F, N)``,
+    and a mask ``(V, F, N)``.
     The mask is true when the point is in front of the camera. A pixel outside the image stays true.
     """
 
@@ -180,4 +182,4 @@ def sample_posed_surface(
             frames, worlds, world_verts, scene_faces, occlusion_eps, warp_device, ignore_face=binding.face,
         )
         points, in_front = project_frames(worlds, frames, in_front=True)
-    return points, visibility, in_front
+    return worlds, points, visibility, in_front
