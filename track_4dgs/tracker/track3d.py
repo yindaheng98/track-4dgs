@@ -220,6 +220,22 @@ class Track3D:
         raise TypeError("Track3D only supports indexing along the frame dimension")
 
     @classmethod
+    def stack(cls, frames: Sequence[Track3DFrame]) -> 'Track3D':
+        """Stack per-frame triangulations into a sequence.
+
+        ``frames`` is a sequence of :class:`Track3DFrame`. Returns a
+        :class:`Track3D` with ``points`` ``[D, N, 3]``, ``errors``
+        ``[D, N, 2*S]``, and ``valid_mask`` ``[D, N]``.
+        """
+        if len(frames) == 0:
+            raise ValueError("frames must not be empty")
+        return cls(
+            points=torch.stack([item.points for item in frames]),
+            errors=torch.stack([item.errors for item in frames]),
+            valid_mask=torch.stack([item.valid_mask for item in frames]),
+        )
+
+    @classmethod
     def from_tracks_ls(
             cls,
             tracks: Sequence[Track],
@@ -229,18 +245,14 @@ class Track3D:
 
         ``kwargs`` are forwarded to :meth:`Track3DFrame.from_tracks_ls`.
         """
-        solved: list[Track3DFrame] = []
-        for frame_index, frame in enumerate(frames):
-            solved.append(Track3DFrame.from_tracks_ls(
+        return cls.stack([
+            Track3DFrame.from_tracks_ls(
                 [track[frame_index] for track in tracks],
                 [frame[view_index] for view_index in range(len(frame))],
                 **kwargs,
-            ))
-        return cls(
-            points=torch.stack([item.points for item in solved]),
-            errors=torch.stack([item.errors for item in solved]),
-            valid_mask=torch.stack([item.valid_mask for item in solved]),
-        )
+            )
+            for frame_index, frame in enumerate(frames)
+        ])
 
     @classmethod
     def from_tracks_dlt(
@@ -252,18 +264,14 @@ class Track3D:
 
         ``kwargs`` are forwarded to :meth:`Track3DFrame.from_tracks_dlt`.
         """
-        solved: list[Track3DFrame] = []
-        for frame_index, frame in enumerate(frames):
-            solved.append(Track3DFrame.from_tracks_dlt(
+        return cls.stack([
+            Track3DFrame.from_tracks_dlt(
                 [track[frame_index] for track in tracks],
                 [frame[view_index] for view_index in range(len(frame))],
                 **kwargs,
-            ))
-        return cls(
-            points=torch.stack([item.points for item in solved]),
-            errors=torch.stack([item.errors for item in solved]),
-            valid_mask=torch.stack([item.valid_mask for item in solved]),
-        )
+            )
+            for frame_index, frame in enumerate(frames)
+        ])
 
     @classmethod
     def from_tracks_ransac(
@@ -275,15 +283,11 @@ class Track3D:
 
         ``kwargs`` are forwarded to :meth:`Track3DFrame.from_tracks_ransac`.
         """
-        solved: list[Track3DFrame] = []
-        for frame_index, frame in enumerate(frames):
-            solved.append(Track3DFrame.from_tracks_ransac(
+        return cls.stack([
+            Track3DFrame.from_tracks_ransac(
                 [track[frame_index] for track in tracks],
                 [frame[view_index] for view_index in range(len(frame))],
                 **kwargs,
-            ))
-        return cls(
-            points=torch.stack([item.points for item in solved]),
-            errors=torch.stack([item.errors for item in solved]),
-            valid_mask=torch.stack([item.valid_mask for item in solved]),
-        )
+            )
+            for frame_index, frame in enumerate(frames)
+        ])

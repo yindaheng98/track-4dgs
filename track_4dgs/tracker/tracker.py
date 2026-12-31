@@ -263,6 +263,23 @@ class Track:
             return Track(points=points, visibility=visibility, confidence=confidence, mask=mask)
         raise TypeError("Track only supports indexing along the frame dimension")
 
+    @classmethod
+    def stack(cls, frames: Sequence[TrackFrame]) -> 'Track':
+        """Stack per-frame tracks into a sequence.
+
+        ``frames`` is a sequence of :class:`TrackFrame`. Returns a
+        :class:`Track` with ``points`` ``[D, N, 2]`` and matching
+        ``visibility``, ``confidence``, and ``mask``.
+        """
+        if len(frames) == 0:
+            raise ValueError("frames must not be empty")
+        return cls(
+            points=torch.stack([item.points for item in frames]),
+            visibility=torch.stack([item.visibility for item in frames]),
+            confidence=torch.stack([item.confidence for item in frames]),
+            mask=torch.stack([item.mask for item in frames]),
+        )
+
 
 class AbstractPointTracker(metaclass=ABCMeta):
     """Base class for point trackers over multi-timestep camera datasets."""
