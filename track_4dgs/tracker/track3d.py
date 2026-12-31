@@ -291,3 +291,21 @@ class Track3D:
             )
             for frame_index, frame in enumerate(frames)
         ])
+
+    @classmethod
+    def from_xyz(cls, xyz: torch.Tensor) -> 'Track3D':
+        """Store world points ``xyz``.
+
+        ``xyz`` is ``[D, N, 3]``. ``points`` is ``xyz``. ``valid_mask`` is
+        all true. ``errors`` is zeros ``[D, N, 0]``.
+        """
+        if xyz.ndim != 3 or xyz.shape[-1] != 3:
+            raise ValueError("xyz must have shape [D, N, 3]")
+        if not torch.is_floating_point(xyz):
+            raise TypeError("xyz must be a floating point tensor")
+        n_frames, n_points, _ = xyz.shape
+        return cls(
+            points=xyz,
+            errors=xyz.new_zeros((n_frames, n_points, 0)),
+            valid_mask=torch.ones((n_frames, n_points), dtype=torch.bool, device=xyz.device),
+        )
