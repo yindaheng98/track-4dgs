@@ -1,4 +1,4 @@
-from .tracker import Query, Track, AbstractPointTracker, CameraTrack
+from .tracker import Query, Track, AbstractPointTracker, TrackFrame
 from .singleview import AbstractViewPointTracker
 from .dense import AbstractDensePointTracker, DenseTrack
 from .pairdense import AbstractPairDensePointTracker
@@ -11,5 +11,5 @@ __all__ = [
     "AbstractViewPointTracker",
     "AbstractDensePointTracker",
     "AbstractPairDensePointTracker",
-    "CameraTrack",
+    "TrackFrame",
 ]

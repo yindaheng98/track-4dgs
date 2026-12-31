@@ -64,14 +64,14 @@ class Supervision:
                 raise ValueError("Query.frame_indices must be within the frames sequence")
 
     def tracked_cameras(self, frame_index: int) -> TrackedCameraDataset:
-        """Return frame ``frame_index`` with one :class:`~track_4dgs.tracker.tracker.CameraTrack` per camera.
+        """Return frame ``frame_index`` with one :class:`~track_4dgs.tracker.tracker.TrackFrame` per camera.
 
         ``frame_index`` selects a frame. Each view track contributes that frame's slice,
         in the same camera order as ``frames[frame_index]``.
         """
         return TrackedCameraDataset(
             dataset=self.frames[frame_index],
-            camera_tracks=[track[frame_index] for track in self.tracks],
+            track_frames=[track[frame_index] for track in self.tracks],
         )
 
     def to(self, device) -> 'Supervision':

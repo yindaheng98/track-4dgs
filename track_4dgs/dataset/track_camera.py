@@ -4,17 +4,17 @@ from gaussian_splatting.dataset import CameraDataset
 from gaussian_splatting.camera import Camera
 
 from ..registry import build_point_tracker
-from ..tracker import AbstractPointTracker, CameraTrack, Query, Track
+from ..tracker import AbstractPointTracker, TrackFrame, Query, Track
 
 
 class TrackedCameraDataset(CameraDataset):
     """CameraDataset wrapper that attaches per-camera track results."""
 
-    def __init__(self, dataset: CameraDataset, camera_tracks: Sequence[CameraTrack]):
-        if len(camera_tracks) != len(dataset):
-            raise ValueError("camera_tracks must have the same length as dataset")
+    def __init__(self, dataset: CameraDataset, track_frames: Sequence[TrackFrame]):
+        if len(track_frames) != len(dataset):
+            raise ValueError("track_frames must have the same length as dataset")
         self.dataset = dataset
-        self.camera_tracks = list(camera_tracks)
+        self.track_frames = list(track_frames)
 
     @property
     def __class__(self):
@@ -25,7 +25,7 @@ class TrackedCameraDataset(CameraDataset):
 
     def to(self, device) -> 'TrackedCameraDataset':
         self.dataset = self.dataset.to(device)
-        self.camera_tracks = [track.to(device) for track in self.camera_tracks]
+        self.track_frames = [track.to(device) for track in self.track_frames]
         return self
 
     def __len__(self) -> int:
@@ -35,7 +35,7 @@ class TrackedCameraDataset(CameraDataset):
         camera = self.dataset[idx]
         return camera._replace(custom_data={
             **camera.custom_data,
-            "track": self.camera_tracks[idx],
+            "track": self.track_frames[idx],
         })
 
 
@@ -72,17 +72,12 @@ class CameraDatasetTracker:
             frames: Sequence[CameraDataset],
             view_tracks: Sequence[Track]) -> list[TrackedCameraDataset]:
         """Attach one view track onto each camera of each frame dataset."""
-        frame_camera_tracks: list[list[CameraTrack]] = [[] for _ in frames]
-        for track in view_tracks:
-            for frame_idx, camera_tracks in enumerate(frame_camera_tracks):
-                camera_tracks.append(track[frame_idx])
-
         return [
             TrackedCameraDataset(
                 dataset=dataset,
-                camera_tracks=camera_tracks,
+                track_frames=[view_track[frame_idx] for view_track in view_tracks],
             )
-            for dataset, camera_tracks in zip(frames, frame_camera_tracks)
+            for frame_idx, dataset in enumerate(frames)
         ]
 
 

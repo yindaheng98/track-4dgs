@@ -28,12 +28,12 @@ from .dataset import register_supervision_dataset, get_available_supervision_dat
 from .registry import register_point_tracker, get_available_point_trackers, build_point_tracker
 from .tracker import Query, Track, DenseTrack, AbstractPointTracker
 from .tracker import AbstractViewPointTracker, AbstractDensePointTracker, AbstractPairDensePointTracker
-from .tracker import CameraTrack
+from .tracker import TrackFrame
 
 __all__ = [
     "Query", "Track", "DenseTrack", "AbstractPointTracker",
     "AbstractViewPointTracker", "AbstractDensePointTracker", "AbstractPairDensePointTracker",
-    "CameraTrack", "TrackedCameraDataset", "CameraDatasetTracker",
+    "TrackFrame", "TrackedCameraDataset", "CameraDatasetTracker",
     "register_point_tracker", "get_available_point_trackers", "build_point_tracker",
     "register_supervision_dataset", "get_available_supervision_datasets", "get_supervision_dataset",
     "build_camera_dataset_tracker", "prepare_datasets",

@@ -108,7 +108,7 @@ class Query:
 
 
 @dataclass(frozen=True)
-class CameraTrack:
+class TrackFrame:
     """Track result for one camera in one frame.
 
     Field semantics match :class:`Track` at a single frame: ``points`` are
@@ -123,24 +123,24 @@ class CameraTrack:
 
     def __post_init__(self):
         if self.points.ndim != 2 or self.points.shape[-1] != 2:
-            raise ValueError("CameraTrack.points must have shape [N, 2]")
+            raise ValueError("TrackFrame.points must have shape [N, 2]")
         if self.visibility.ndim != 1:
-            raise ValueError("CameraTrack.visibility must have shape [N]")
+            raise ValueError("TrackFrame.visibility must have shape [N]")
         if self.visibility.shape[0] != self.points.shape[0]:
-            raise ValueError("CameraTrack.visibility must match CameraTrack.points first dimension")
+            raise ValueError("TrackFrame.visibility must match TrackFrame.points first dimension")
         if self.confidence.ndim != 1:
-            raise ValueError("CameraTrack.confidence must have shape [N]")
+            raise ValueError("TrackFrame.confidence must have shape [N]")
         if self.confidence.shape[0] != self.points.shape[0]:
-            raise ValueError("CameraTrack.confidence must match CameraTrack.points first dimension")
+            raise ValueError("TrackFrame.confidence must match TrackFrame.points first dimension")
         if self.mask.ndim != 1:
-            raise ValueError("CameraTrack.mask must have shape [N]")
+            raise ValueError("TrackFrame.mask must have shape [N]")
         if self.mask.shape[0] != self.points.shape[0]:
-            raise ValueError("CameraTrack.mask must match CameraTrack.points first dimension")
+            raise ValueError("TrackFrame.mask must match TrackFrame.points first dimension")
         if self.mask.dtype != torch.bool:
-            raise TypeError("CameraTrack.mask must be a boolean tensor")
+            raise TypeError("TrackFrame.mask must be a boolean tensor")
 
-    def to(self, device) -> 'CameraTrack':
-        return CameraTrack(
+    def to(self, device) -> 'TrackFrame':
+        return TrackFrame(
             points=self.points.to(device),
             visibility=self.visibility.to(device),
             confidence=self.confidence.to(device),
@@ -157,7 +157,7 @@ class CameraTrack:
         )
 
     @classmethod
-    def load(cls, path: str, device="cpu") -> 'CameraTrack':
+    def load(cls, path: str, device="cpu") -> 'TrackFrame':
         with np.load(path, allow_pickle=False) as data:
             return cls(
                 points=torch.tensor(data["points"], device=device),
@@ -166,8 +166,8 @@ class CameraTrack:
                 mask=torch.tensor(data["mask"], device=device),
             )
 
-    def __getitem__(self, index) -> 'CameraTrack':
-        return CameraTrack(
+    def __getitem__(self, index) -> 'TrackFrame':
+        return TrackFrame(
             points=self.points[index],
             visibility=self.visibility[index],
             confidence=self.confidence[index],
@@ -252,13 +252,13 @@ class Track:
                 mask=torch.tensor(data["mask"], device=device),
             )
 
-    def __getitem__(self, index) -> Union[CameraTrack, 'Track']:
+    def __getitem__(self, index) -> Union[TrackFrame, 'Track']:
         points = self.points[index]
         visibility = self.visibility[index]
         confidence = self.confidence[index]
         mask = self.mask[index]
         if points.ndim == 2:
-            return CameraTrack(points=points, visibility=visibility, confidence=confidence, mask=mask)
+            return TrackFrame(points=points, visibility=visibility, confidence=confidence, mask=mask)
         if points.ndim == 3:
             return Track(points=points, visibility=visibility, confidence=confidence, mask=mask)
         raise TypeError("Track only supports indexing along the frame dimension")
