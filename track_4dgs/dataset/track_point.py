@@ -6,7 +6,7 @@ from typing import TypeVar
 import torch
 from gaussian_splatting.dataset import CameraDataset
 
-from ..tracker import AbstractPointTracker, Query, Track
+from ..tracker import AbstractPointTracker, Query
 from .lazy_load import AbstractLazyLoadDataset
 from .supervision import Supervision
 
@@ -17,7 +17,7 @@ class PointSampleSpec(ABC):
 
     ``tracker`` stays ``None`` until a dataset copies one in with :func:`dataclasses.replace`.
     :meth:`load_query` reads the query and frames.
-    :meth:`load` tracks them. ``tracks`` is ``None`` when ``tracker`` is ``None``.
+    :meth:`load` tracks them and returns one :class:`Supervision`.
     """
 
     tracker: AbstractPointTracker | None = None
@@ -28,13 +28,15 @@ class PointSampleSpec(ABC):
 
         raise NotImplementedError
 
-    def load(self, device) -> tuple[Query, Sequence[CameraDataset], Sequence[Track] | None]:
-        """Read this sample on ``device`` and track the query when ``tracker`` is set."""
+    def load(self, device) -> Supervision:
+        """Read this sample on ``device``, track the query, and return the sample."""
 
+        if self.tracker is None:
+            raise ValueError("PointSampleSpec.tracker must be set before load")
         with torch.no_grad():
             query, frames = self.load_query(device)
-            tracks = None if self.tracker is None else self.tracker(query, frames)
-            return query, frames, tracks
+            tracks = self.tracker(query, frames)
+            return Supervision(query=query, frames=frames, tracks=tracks)
 
 
 PointSampleSpecType = TypeVar("PointSampleSpecType", bound=PointSampleSpec)
@@ -59,5 +61,4 @@ class AbstractPointTrackerDataset(AbstractLazyLoadDataset[PointSampleSpecType]):
         return self
 
     def __getitem__(self, index: int) -> Supervision:
-        query, frames, tracks = replace(self.samples[index], tracker=self.tracker).load(self.device)
-        return Supervision(query=query, frames=frames, tracks=tracks)
+        return replace(self.samples[index], tracker=self.tracker).load(self.device)

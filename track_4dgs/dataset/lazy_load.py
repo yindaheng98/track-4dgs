@@ -1,18 +1,14 @@
-from collections.abc import Sequence
 from typing import Generic, Protocol, TypeVar
 
-from gaussian_splatting.dataset import CameraDataset
-
-from ..tracker import Query, Track
 from .dataset import AbstractDataset
 from .supervision import Supervision
 
 
 class SupervisionSpec(Protocol):
-    """Deferred supervision sample. ``load`` returns the query, frames, and tracks."""
+    """Deferred supervision sample. ``load`` returns one :class:`Supervision`."""
 
-    def load(self, device) -> tuple[Query, Sequence[CameraDataset], Sequence[Track] | None]:
-        """Read this sample on ``device``. ``tracks`` is ``None`` when the sample has no tracker."""
+    def load(self, device) -> Supervision:
+        """Read this sample on ``device`` and return the supervision sample."""
         ...
 
 
@@ -40,5 +36,4 @@ class AbstractLazyLoadDataset(AbstractDataset, Generic[SupervisionSpecType]):
         return self
 
     def __getitem__(self, index: int) -> Supervision:
-        query, frames, tracks = self.samples[index].load(self.device)
-        return Supervision(query=query, frames=frames, tracks=tracks)
+        return self.samples[index].load(self.device)
