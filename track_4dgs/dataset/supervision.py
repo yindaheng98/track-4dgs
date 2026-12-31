@@ -26,9 +26,10 @@ class Supervision:
     :class:`~track_4dgs.tracker.tracker.Track` per view. Each track has
     ``points`` shaped ``[D, N, 2]`` and ``visibility`` / ``confidence`` /
     ``mask`` shaped ``[D, N]``, where ``D == len(frames)`` and ``N`` is the
-    query point count. ``track3d`` is the triangulated
+    query point count. ``track3d`` is the stored
     :class:`~track_4dgs.tracker.track3d.Track3D` for those tracks, or ``None``
-    when the sample has not been triangulated.
+    when the sample has not stored a 3D trajectory. Mesh and body samples
+    store the posed world points. Tracker samples leave this unset.
     """
 
     query: Query
@@ -94,9 +95,11 @@ class Supervision:
         ``frame_index`` selects a frame. Each view track contributes that frame's slice,
         in the same camera order as ``frames[frame_index]``.
         """
+        track3d = self.track3d[frame_index] if self.track3d is not None else None
         return TrackedCameraDataset(
             dataset=self.frames[frame_index],
-            track_frames=[track[frame_index] for track in self.tracks],
+            track_views=[track[frame_index] for track in self.tracks],
+            track3d=track3d,
         )
 
     def to(self, device) -> 'Supervision':
