@@ -15,8 +15,8 @@ from .tracker import Track, TrackFrame
 class Track3DFrame:
     """Triangulated points for one frame.
 
-    ``points`` is ``[N, 3]`` world coordinates. ``errors`` is ``[N, 2*S]``
-    solver residual, with zeros on invalid points. ``valid_mask`` is ``[N]``
+    ``points`` is ``[V, 3]`` world coordinates of valid points. ``errors`` is
+    ``[V, 2*S]`` solver residual for those points. ``valid_mask`` is ``[N]``
     bool validity from the triangulation solve.
     """
 
@@ -26,19 +26,17 @@ class Track3DFrame:
 
     def __post_init__(self):
         if self.points.ndim != 2 or self.points.shape[-1] != 3:
-            raise ValueError("Track3DFrame.points must have shape [N, 3]")
+            raise ValueError("Track3DFrame.points must have shape [V, 3]")
         if not torch.is_floating_point(self.points):
             raise TypeError("Track3DFrame.points must be a floating point tensor")
         if self.errors.ndim != 2:
-            raise ValueError("Track3DFrame.errors must have shape [N, 2*S]")
+            raise ValueError("Track3DFrame.errors must have shape [V, 2*S]")
         if self.errors.shape[0] != self.points.shape[0]:
             raise ValueError("Track3DFrame.errors must match Track3DFrame.points first dimension")
         if not torch.is_floating_point(self.errors):
             raise TypeError("Track3DFrame.errors must be a floating point tensor")
         if self.valid_mask.ndim != 1:
             raise ValueError("Track3DFrame.valid_mask must have shape [N]")
-        if self.valid_mask.shape[0] != self.points.shape[0]:
-            raise ValueError("Track3DFrame.valid_mask must match Track3DFrame.points first dimension")
         if self.valid_mask.dtype != torch.bool:
             raise TypeError("Track3DFrame.valid_mask must be a boolean tensor")
 
@@ -108,42 +106,39 @@ class Track3DFrame:
             cls,
             tracks: Sequence[TrackFrame],
             cameras: Sequence[Camera],
-            **kwargs) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+            **kwargs) -> 'Track3DFrame':
         """Triangulate one frame with weighted linear least squares.
 
         ``kwargs`` are forwarded to :func:`~track_4dgs.utils.triangulate_ls`.
-        Returns solver ``points`` ``[V, 3]``, ``errors`` ``[V, 2*S]``, and
-        ``valid_mask`` ``[N]``.
         """
         coords, weights = cls.observations(tracks, cameras)
-        return triangulate_ls(coords, weights, cameras, **kwargs)
+        points, errors, valid_mask = triangulate_ls(coords, weights, cameras, **kwargs)
+        return cls(points=points, errors=errors, valid_mask=valid_mask)
 
     @classmethod
     def from_tracks_dlt(
             cls,
             tracks: Sequence[TrackFrame],
             cameras: Sequence[Camera],
-            **kwargs) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+            **kwargs) -> 'Track3DFrame':
         """Triangulate one frame with weighted DLT.
 
         ``kwargs`` are forwarded to :func:`~track_4dgs.utils.triangulate`.
-        Returns solver ``points`` ``[V, 3]``, ``errors`` ``[V, 2*S]``, and
-        ``valid_mask`` ``[N]``.
         """
         coords, weights = cls.observations(tracks, cameras)
-        return triangulate(coords, weights, cameras, **kwargs)
+        points, errors, valid_mask = triangulate(coords, weights, cameras, **kwargs)
+        return cls(points=points, errors=errors, valid_mask=valid_mask)
 
     @classmethod
     def from_tracks_ransac(
             cls,
             tracks: Sequence[TrackFrame],
             cameras: Sequence[Camera],
-            **kwargs) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+            **kwargs) -> 'Track3DFrame':
         """Triangulate one frame with RANSAC inlier selection and DLT.
 
         ``kwargs`` are forwarded to :func:`~track_4dgs.utils.triangulate_ransac`.
-        Returns solver ``points`` ``[V, 3]``, ``errors`` ``[V, 2*S]``, and
-        ``valid_mask`` ``[N]``.
         """
         coords, weights = cls.observations(tracks, cameras)
-        return triangulate_ransac(coords, weights, cameras, **kwargs)
+        points, errors, valid_mask = triangulate_ransac(coords, weights, cameras, **kwargs)
+        return cls(points=points, errors=errors, valid_mask=valid_mask)
