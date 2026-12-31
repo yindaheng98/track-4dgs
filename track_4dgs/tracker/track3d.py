@@ -142,3 +142,138 @@ class Track3DFrame:
         coords, weights = cls.observations(tracks, cameras)
         points, errors, valid_mask = triangulate_ransac(coords, weights, cameras, **kwargs)
         return cls(points=points, errors=errors, valid_mask=valid_mask)
+
+
+@dataclass(frozen=True)
+class Track3D:
+    """Triangulated query locations over a frame sequence.
+
+    ``points`` is ``[D, V, 3]`` world coordinates of valid points. ``errors``
+    is ``[D, V, 2*S]`` solver residual for those points. ``valid_mask`` is
+    ``[D, N]`` bool validity from the triangulation solve.
+    """
+
+    points: torch.Tensor
+    errors: torch.Tensor
+    valid_mask: torch.Tensor
+
+    def __post_init__(self):
+        if self.points.ndim != 3 or self.points.shape[-1] != 3:
+            raise ValueError("Track3D.points must have shape [D, V, 3]")
+        if not torch.is_floating_point(self.points):
+            raise TypeError("Track3D.points must be a floating point tensor")
+        if self.errors.ndim != 3:
+            raise ValueError("Track3D.errors must have shape [D, V, 2*S]")
+        if self.errors.shape[:2] != self.points.shape[:2]:
+            raise ValueError("Track3D.errors must match Track3D.points first two dimensions")
+        if not torch.is_floating_point(self.errors):
+            raise TypeError("Track3D.errors must be a floating point tensor")
+        if self.valid_mask.ndim != 2:
+            raise ValueError("Track3D.valid_mask must have shape [D, N]")
+        if self.valid_mask.shape[0] != self.points.shape[0]:
+            raise ValueError("Track3D.valid_mask must match Track3D.points frame count")
+        if self.valid_mask.dtype != torch.bool:
+            raise TypeError("Track3D.valid_mask must be a boolean tensor")
+
+    def to(self, device) -> 'Track3D':
+        return Track3D(
+            points=self.points.to(device),
+            errors=self.errors.to(device),
+            valid_mask=self.valid_mask.to(device),
+        )
+
+    def save(self, path: str) -> None:
+        np.savez_compressed(
+            path,
+            points=self.points.detach().cpu().contiguous().numpy(),
+            errors=self.errors.detach().cpu().contiguous().numpy(),
+            valid_mask=self.valid_mask.detach().cpu().contiguous().numpy(),
+        )
+
+    @classmethod
+    def load(cls, path: str, device="cpu") -> 'Track3D':
+        with np.load(path, allow_pickle=False) as data:
+            return cls(
+                points=torch.tensor(data["points"], device=device),
+                errors=torch.tensor(data["errors"], device=device),
+                valid_mask=torch.tensor(data["valid_mask"], device=device),
+            )
+
+    def __getitem__(self, index) -> Union[Track3DFrame, 'Track3D']:
+        points = self.points[index]
+        errors = self.errors[index]
+        valid_mask = self.valid_mask[index]
+        if points.ndim == 2:
+            return Track3DFrame(points=points, errors=errors, valid_mask=valid_mask)
+        if points.ndim == 3:
+            return Track3D(points=points, errors=errors, valid_mask=valid_mask)
+        raise TypeError("Track3D only supports indexing along the frame dimension")
+
+    @classmethod
+    def from_tracks_ls(
+            cls,
+            tracks: Sequence[Track],
+            frames: Sequence[CameraDataset],
+            **kwargs) -> 'Track3D':
+        """Triangulate ``tracks`` with weighted linear least squares.
+
+        ``kwargs`` are forwarded to :meth:`Track3DFrame.from_tracks_ls`.
+        """
+        solved: list[Track3DFrame] = []
+        for frame_index, frame in enumerate(frames):
+            solved.append(Track3DFrame.from_tracks_ls(
+                [track[frame_index] for track in tracks],
+                [frame[view_index] for view_index in range(len(frame))],
+                **kwargs,
+            ))
+        return cls(
+            points=torch.stack([item.points for item in solved]),
+            errors=torch.stack([item.errors for item in solved]),
+            valid_mask=torch.stack([item.valid_mask for item in solved]),
+        )
+
+    @classmethod
+    def from_tracks_dlt(
+            cls,
+            tracks: Sequence[Track],
+            frames: Sequence[CameraDataset],
+            **kwargs) -> 'Track3D':
+        """Triangulate ``tracks`` with weighted DLT.
+
+        ``kwargs`` are forwarded to :meth:`Track3DFrame.from_tracks_dlt`.
+        """
+        solved: list[Track3DFrame] = []
+        for frame_index, frame in enumerate(frames):
+            solved.append(Track3DFrame.from_tracks_dlt(
+                [track[frame_index] for track in tracks],
+                [frame[view_index] for view_index in range(len(frame))],
+                **kwargs,
+            ))
+        return cls(
+            points=torch.stack([item.points for item in solved]),
+            errors=torch.stack([item.errors for item in solved]),
+            valid_mask=torch.stack([item.valid_mask for item in solved]),
+        )
+
+    @classmethod
+    def from_tracks_ransac(
+            cls,
+            tracks: Sequence[Track],
+            frames: Sequence[CameraDataset],
+            **kwargs) -> 'Track3D':
+        """Triangulate ``tracks`` with RANSAC inlier selection and DLT.
+
+        ``kwargs`` are forwarded to :meth:`Track3DFrame.from_tracks_ransac`.
+        """
+        solved: list[Track3DFrame] = []
+        for frame_index, frame in enumerate(frames):
+            solved.append(Track3DFrame.from_tracks_ransac(
+                [track[frame_index] for track in tracks],
+                [frame[view_index] for view_index in range(len(frame))],
+                **kwargs,
+            ))
+        return cls(
+            points=torch.stack([item.points for item in solved]),
+            errors=torch.stack([item.errors for item in solved]),
+            valid_mask=torch.stack([item.valid_mask for item in solved]),
+        )
