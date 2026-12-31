@@ -6,7 +6,7 @@ The package provides three common workflows:
 
 - track sampled 2D points through one ordered image sequence
 - project 3D Gaussians into a reference timestep, track those projected points across all timesteps, and attach the resulting tracks back to Gaussian Splatting camera datasets
-- build supervision samples (query, frames, and per-view tracks) from camera datasets, a trained 3DGS point cloud, or a Blender scene, and save them for later training
+- build supervision samples (query, frames, per-view tracks, and triangulated 3D tracks) from camera datasets, a trained 3DGS point cloud, or a Blender scene, and save them for later training
 
 ## Features
 
@@ -17,7 +17,7 @@ The package provides three common workflows:
 - [x] Point batching inside trackers that take a constructor `batch_size`
 - [x] Camera dataset reordering against a selected reference timestep
 - [x] Blender mesh tracking for scenes rendered by [NVS2COLMAP](https://github.com/yindaheng98/NVS2COLMAP)
-- [x] Supervision datasets (`tracker`, `gstracker`, `blender`) that save query, frames, and tracks
+- [x] Supervision datasets (`tracker`, `gstracker`, `blender`) that save query, frames, tracks, and triangulated 3D tracks
 - [ ] Port the motion estimation workflow from [TrackerSplat](https://github.com/yindaheng98/TrackerSplat) for point-tracker-driven motion synthesis
 - [ ] Regularize 3DGS training with point tracker trajectories
 
@@ -332,6 +332,7 @@ python -m track_4dgs.track1v \
     query.npz
     frame1/ ...          # COLMAP images and sparse/0
     0.npz 1.npz ...      # one Track per view
+    track3d.npz          # triangulated Track3D
 ```
 
 `--save-start` is the first index and defaults to 1, so the first saved sample is `supervision1`. `--vis-folder` writes rainbow overlays. If `--save-folder` is set, the overlays are drawn from the saved samples. If it is omitted, `build_dataset` draws the in-memory dataset directly and does not write it to disk. Omit `--vis-folder` to save without overlays.
@@ -571,13 +572,14 @@ sample = dataset[0]
 print(sample.query.points.shape)       # [num_views, num_points, 2]
 print(len(sample.frames))               # num_frames
 print(sample.tracks[0].points.shape)    # [num_frames, num_points, 2]
+print(sample.track3d_by_triangulate_ls.points.shape)  # [num_frames, num_points, 3]
 
 frame = sample.tracked_camera_dataset(0)
 track_frame = frame[0].custom_data["track"]
 print(track_frame.points.shape)        # [num_points, 2] for this camera in this frame
 ```
 
-`Supervision` holds a view-major `Query`, one camera dataset per frame, and one `Track` per view. `AbstractDataset.dump` writes that layout; `SavedDataset` reads it back. `tracked_camera_dataset(index)` returns that frame as a `TrackedCameraDataset`: each camera's `custom_data["track"]` is the `TrackFrame` sliced from the matching view track. This does not run a tracker; the tracks are already stored on the sample.
+`Supervision` holds a view-major `Query`, one camera dataset per frame, one `Track` per view, and an optional stored `Track3D`. Dataset loading leaves `track3d` unset. `track3d_by_triangulate_ls`, `track3d_by_triangulate_dlt`, and `track3d_by_triangulate_ransac` triangulate the stored tracks and return a `Track3D`. `AbstractDataset.dump` writes `track3d.npz` when `track3d` is set; `SavedDataset` reads it back. `tracked_cameras(index)` returns that frame as a `TrackedCameraDataset`: each camera's `custom_data["track"]` is the `TrackFrame` sliced from the matching view track. This does not run a tracker; the tracks are already stored on the sample.
 
 ## Design: Point Tracker Registry
 

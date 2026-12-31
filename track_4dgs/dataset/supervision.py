@@ -11,13 +11,13 @@ from gaussian_splatting.dataset.colmap.dataset import ColmapCameraDataset
 from gaussian_splatting.dataset.colmap.read_write_model import Camera as ColmapCamera, Image as ColmapImage, rotmat2qvec, write_model
 from gaussian_splatting.utils import fov2focal
 
-from ..tracker import Query, Track
+from ..tracker import Query, Track, Track3D
 from .track_camera import TrackedCameraDataset
 
 
 @dataclass(frozen=True)
 class Supervision:
-    """One point-tracking sample: query, frames, and per-view tracks.
+    """One point-tracking sample: query, frames, per-view tracks, and optional 3D tracks.
 
     Field layout matches :meth:`track_4dgs.tracker.tracker.AbstractPointTracker.__call__`.
     ``query`` is view-major with one row per camera/view. ``frames`` is
@@ -26,12 +26,15 @@ class Supervision:
     :class:`~track_4dgs.tracker.tracker.Track` per view. Each track has
     ``points`` shaped ``[D, N, 2]`` and ``visibility`` / ``confidence`` /
     ``mask`` shaped ``[D, N]``, where ``D == len(frames)`` and ``N`` is the
-    query point count.
+    query point count. ``track3d`` is the triangulated
+    :class:`~track_4dgs.tracker.track3d.Track3D` for those tracks, or ``None``
+    when the sample has not been triangulated.
     """
 
     query: Query
     frames: Sequence[CameraDataset]
     tracks: Sequence[Track]
+    track3d: Track3D | None = None
 
     def __post_init__(self):
         if len(self.frames) == 0:
@@ -62,6 +65,28 @@ class Supervision:
                 raise ValueError("Query.frame_indices must be non-negative")
             if frame_indices.max().item() >= n_frames:
                 raise ValueError("Query.frame_indices must be within the frames sequence")
+        if self.track3d is not None:
+            if self.track3d.points.shape != (n_frames, n_points, 3):
+                raise ValueError(f"Track3D.points must have shape {(n_frames, n_points, 3)}")
+            if self.track3d.valid_mask.shape != (n_frames, n_points):
+                raise ValueError(f"Track3D.valid_mask must have shape {(n_frames, n_points)}")
+            if self.track3d.errors.shape[:2] != (n_frames, n_points):
+                raise ValueError("Track3D.errors must match Track3D.points first two dimensions")
+
+    @property
+    def track3d_by_triangulate_ls(self) -> Track3D:
+        """Triangulate ``tracks`` with weighted linear least squares."""
+        return Track3D.from_tracks_ls(self.tracks, self.frames)
+
+    @property
+    def track3d_by_triangulate_dlt(self) -> Track3D:
+        """Triangulate ``tracks`` with weighted DLT."""
+        return Track3D.from_tracks_dlt(self.tracks, self.frames)
+
+    @property
+    def track3d_by_triangulate_ransac(self) -> Track3D:
+        """Triangulate ``tracks`` with RANSAC inlier selection and DLT."""
+        return Track3D.from_tracks_ransac(self.tracks, self.frames)
 
     def tracked_cameras(self, frame_index: int) -> TrackedCameraDataset:
         """Return frame ``frame_index`` with one :class:`~track_4dgs.tracker.tracker.TrackFrame` per camera.
@@ -80,6 +105,7 @@ class Supervision:
             query=self.query.to(device),
             frames=[frame.to(device) for frame in self.frames],
             tracks=[track.to(device) for track in self.tracks],
+            track3d=None if self.track3d is None else self.track3d.to(device),
         )
 
     def save(self, folder: str) -> None:
@@ -126,6 +152,8 @@ class Supervision:
             write_model(cameras, images, {}, os.path.join(frame_dir, "sparse", "0"), ext=".txt")
         for view_idx, track in enumerate(self.tracks):
             track.save(os.path.join(folder, f"{view_idx}.npz"))
+        if self.track3d is not None:
+            self.track3d.save(os.path.join(folder, "track3d.npz"))
 
     @classmethod
     def load(cls, folder: str, device="cpu") -> 'Supervision':
@@ -143,4 +171,6 @@ class Supervision:
             Track.load(os.path.join(folder, f"{view_idx}.npz"), device=device)
             for view_idx in range(len(frames[0]))
         ]
-        return cls(query=query, frames=frames, tracks=tracks)
+        track3d_path = os.path.join(folder, "track3d.npz")
+        track3d = Track3D.load(track3d_path, device=device) if os.path.isfile(track3d_path) else None
+        return cls(query=query, frames=frames, tracks=tracks, track3d=track3d)
