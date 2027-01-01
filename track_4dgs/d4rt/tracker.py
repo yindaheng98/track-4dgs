@@ -108,18 +108,14 @@ class D4RTPointTracker(AbstractViewPointTracker):
             raise ValueError("D4RTPointTracker expects all frames in a view to have the same resolution")
 
         original_h, original_w = frames[0].shape[-2:]
-        video_rgb = (
-            torch.stack(list(frames), dim=0)
-            .detach()
-            .clamp(0, 1)
-            .mul(255)
-            .byte()
-            .permute(0, 2, 3, 1)
-            .cpu()
-            .numpy()
-        )
         # https://github.com/Lijiaxin0111/Open-d4rt/blob/403290a6e7ea6262a1f20f8c02d5461cd7b6c9b3/eval_track3d_in_worldtrack.py#L501
-        video_model_rgb = _resize_video(video_rgb, image_hw=self.image_size)
+        video_model_rgb = np.stack([
+            _resize_video(
+                frame.detach().clamp(0, 1).mul(255).byte().permute(1, 2, 0).cpu().numpy()[None],
+                image_hw=self.image_size,
+            )[0]
+            for frame in frames
+        ], axis=0)
 
         # https://github.com/Lijiaxin0111/Open-d4rt/blob/403290a6e7ea6262a1f20f8c02d5461cd7b6c9b3/eval_track3d_in_worldtrack.py#L518-L521
         query_uv_norm = points.detach().cpu().numpy().astype(np.float32)

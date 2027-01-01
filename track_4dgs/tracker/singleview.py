@@ -57,11 +57,9 @@ class AbstractViewPointTracker(AbstractPointTracker):
             self,
             points: torch.Tensor,
             frame_indices: torch.Tensor,
-            frames: ViewImageDataset) -> Track:
+            frames: Sequence[torch.Tensor]) -> Track:
         """Track query points through ``frames`` for one view.
 
-        ``frames`` is a :class:`~track_4dgs.utils.ViewImageDataset` of RGB
-        images ``[C, H, W]``. Each image is read when that frame is indexed.
         Implementations should return a :class:`Track` whose ``points`` tensor
         has shape ``[len(frames), points.shape[0], 2]`` and whose
         ``visibility`` / ``confidence`` / ``mask`` tensors have shape

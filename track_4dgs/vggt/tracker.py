@@ -115,17 +115,21 @@ class VGGTPointTracker(AbstractViewPointTracker):
         images = frames
 
         # 1. Preprocess each image: center-pad + bicubic to img_load_resolution
+        # 2. Bilinear down to 518 (matches run_VGGT), then feed to aggregator
         frames = []
         orig_sizes = []
         for img in images:
-            frames.append(padding_square(img, self.img_load_resolution))
+            square = padding_square(img, self.img_load_resolution)
+            if square.shape[-2:] != (RESOLUTION, RESOLUTION):
+                square = F.interpolate(
+                    square.unsqueeze(0),
+                    size=(RESOLUTION, RESOLUTION),
+                    mode='bilinear',
+                    align_corners=False,
+                ).squeeze(0)
+            frames.append(square)
             orig_sizes.append(img.shape[1:])
-
-        # 2. Bilinear down to 518 (matches run_VGGT), then feed to aggregator
-        batch = torch.stack(frames)
-        if batch.shape[-2:] != (RESOLUTION, RESOLUTION):
-            batch = F.interpolate(batch, size=(RESOLUTION, RESOLUTION), mode='bilinear', align_corners=False)
-        batch = batch.unsqueeze(0)
+        batch = torch.stack(frames).unsqueeze(0)
         device = batch.device
         dtype = (
             torch.bfloat16

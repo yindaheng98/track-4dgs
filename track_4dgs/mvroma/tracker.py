@@ -410,22 +410,25 @@ def run_model(
         upsample_preds: bool,
         covisibility_threshold: float,
         device,
-        batched: bool = False):
+        batched: bool = False,
+        order: Sequence[int] | None = None):
     """Run one MV-RoMa match.
 
     ``frames[0]`` is the query and the rest are references, matching
-    ``query_img_path`` / ``ref_img_paths`` in the demo. Square padding stays
-    off, which is ``run_model_test``'s default.
+    ``query_img_path`` / ``ref_img_paths`` in the demo. ``order`` selects that
+    query-first sequence without collecting the original frames. Square padding
+    stays off, which is ``run_model_test``'s default.
     """
     coarse_h, coarse_w = coarse_res_hw
     assert coarse_h % model.patch_size == 0
     assert coarse_w % model.patch_size == 0
     # submodules/MV-RoMa/src/run_model.py#L74-L77
     match_h, match_w = UFM_MATCH_HW
-    n_view = len(frames) - 1
+    indices = list(range(len(frames))) if order is None else list(order)
+    n_view = len(indices) - 1
 
-    query_match = _resize_uint8(frames[0], match_h, match_w).unsqueeze(0)
-    ref_match = torch.stack([_resize_uint8(frame, match_h, match_w) for frame in frames[1:]])
+    query_match = _resize_uint8(frames[indices[0]], match_h, match_w).unsqueeze(0)
+    ref_match = torch.stack([_resize_uint8(frames[indices[index]], match_h, match_w) for index in range(1, len(indices))])
     with torch.inference_mode():
         batch_track = match_and_cluster(
             query_match, ref_match, match_w=match_w, match_h=match_h,
@@ -444,7 +447,7 @@ def run_model(
         patch=model.patch_size, device=device,
     )
     coarse_img_tensors = torch.stack([
-        _resize_float(frame, coarse_h, coarse_w, device) for frame in frames
+        _resize_float(frames[index], coarse_h, coarse_w, device) for index in indices
     ]).unsqueeze(0)
 
     upsample_img_tensors = None
@@ -452,7 +455,7 @@ def run_model(
         # submodules/MV-RoMa/src/run_model.py#L174-L199
         target_h, target_w = target_res_hw
         upsample_img_tensors = torch.stack([
-            _resize_float(frame, target_h, target_w, device) for frame in frames
+            _resize_float(frames[index], target_h, target_w, device) for index in indices
         ]).unsqueeze(0)
 
     # submodules/MV-RoMa/src/run_model.py#L201-L208
@@ -602,7 +605,7 @@ class MVRoMaPointTracker(AbstractViewPointTracker):
             ordered = [source_index] + [index for index in range(n_frames) if index != source_index]
             flow, certainty = run_model(
                 self.model,
-                [frames[index] for index in ordered],
+                frames,
                 coarse_res_hw=self.coarse_res_hw,
                 target_res_hw=self.target_res_hw,
                 prematch_model=self.prematch,
@@ -611,6 +614,7 @@ class MVRoMaPointTracker(AbstractViewPointTracker):
                 covisibility_threshold=self.covisibility_threshold,
                 device=self.device,
                 batched=self.prematch_batched,
+                order=ordered,
             )
             ref_ids = ordered[1:]
             target_sizes = query_points.new_tensor(

@@ -4,7 +4,7 @@ import torch
 
 from track_4dgs.tracker import AbstractDensePointTracker, DenseTrack
 
-from .tracker import NUM_TRACKS, SIM_TRACKS, load_dot, resize_model, resize_video
+from .tracker import NUM_TRACKS, SIM_TRACKS, load_dot, resize_frame, resize_model
 
 
 class DOTDensePointTracker(AbstractDensePointTracker):
@@ -45,12 +45,15 @@ class DOTDensePointTracker(AbstractDensePointTracker):
             raise ValueError("DOTDensePointTracker expects all frames in a view to have the same resolution")
         _, height, width = frames[0].shape
         self.model = resize_model(self.model, height, width, self.device, self.max_resolution)
+        model_h, model_w = (int(value) for value in self.model.resolution)
         video = torch.stack([
-            frame.detach().clamp(0, 1).to(device=self.device, dtype=torch.float32)
+            resize_frame(
+                frame.detach().clamp(0, 1).to(device=self.device, dtype=torch.float32),
+                model_h,
+                model_w,
+            )
             for frame in frames
         ], dim=0).unsqueeze(0)
-        model_h, model_w = (int(value) for value in self.model.resolution)
-        video = resize_video(video, model_h, model_w)
         video = torch.roll(video, shifts=-source_index, dims=1)
         prediction = self.model.get_tracks_from_first_to_every_other_frame(
             {"video": video},

@@ -1,6 +1,7 @@
 from collections.abc import Sequence
 
 import torch
+import torch.nn.functional as F
 from cotracker.predictor import CoTrackerPredictor
 
 from track_4dgs.tracker import AbstractViewPointTracker, Track
@@ -60,8 +61,22 @@ class Cotracker3PointTracker(AbstractViewPointTracker):
             frames: Sequence[torch.Tensor]) -> Track:
         assert all(frame.shape == frames[0].shape for frame in frames)
 
-        video = torch.stack(frames, dim=0).unsqueeze(0)
-        queries = torch.cat([frame_indices[:, None].to(dtype=points.dtype), points], dim=-1).unsqueeze(0)
+        _, height, width = frames[0].shape
+        interp_h, interp_w = (int(value) for value in self.model.interp_shape)
+        video = torch.stack([
+            frame if frame.shape[-2:] == (interp_h, interp_w) else F.interpolate(
+                frame.unsqueeze(0),
+                size=(interp_h, interp_w),
+                mode="bilinear",
+                align_corners=True,
+            ).squeeze(0)
+            for frame in frames
+        ], dim=0).unsqueeze(0)
+        query_xy = points * points.new_tensor([
+            (interp_w - 1) / (width - 1),
+            (interp_h - 1) / (height - 1),
+        ])
+        queries = torch.cat([frame_indices[:, None].to(dtype=points.dtype), query_xy], dim=-1).unsqueeze(0)
 
         with torch.inference_mode():
             n_points = queries.shape[1]
@@ -105,7 +120,10 @@ class Cotracker3PointTracker(AbstractViewPointTracker):
                 pred_visibility = torch.cat(visibilities, dim=2)
                 pred_confidence = torch.cat(confidences, dim=2)
 
-        pred_tracks = pred_tracks.squeeze(0)
+        pred_tracks = pred_tracks.squeeze(0) * pred_tracks.new_tensor([
+            (width - 1) / (interp_w - 1),
+            (height - 1) / (interp_h - 1),
+        ])
         pred_visibility = pred_visibility.squeeze(0)
         pred_confidence = pred_confidence.squeeze(0)
         return Track(

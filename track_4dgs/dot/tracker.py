@@ -37,19 +37,18 @@ NUM_TRACKS = 1024
 SIM_TRACKS = 1024
 
 
-def resize_video(video: torch.Tensor, height: int, width: int) -> torch.Tensor:
-    """Resize ``[B, T, C, H, W]`` so the estimator sees a multiple of 8.
+def resize_frame(frame: torch.Tensor, height: int, width: int) -> torch.Tensor:
+    """Resize one ``[C, H, W]`` frame so the estimator sees a multiple of 8.
 
     DOT's RAFT estimator returns flow on the next multiple of its patch size.
     A frame whose sides are not multiples of 8 makes that map disagree with
     the image, and motion-boundary sampling then fails.
     """
-    batch, time, channels, src_h, src_w = video.shape
-    if (src_h, src_w) == (height, width):
-        return video
-    flat = video.reshape(batch * time, channels, src_h, src_w)
-    flat = F.interpolate(flat, size=(height, width), mode="bilinear", align_corners=True)
-    return flat.reshape(batch, time, channels, height, width)
+    if frame.shape[-2:] == (height, width):
+        return frame
+    return F.interpolate(
+        frame.unsqueeze(0), size=(height, width), mode="bilinear", align_corners=True,
+    ).squeeze(0)
 
 
 def resize_model(
@@ -158,10 +157,13 @@ class DOTPointTracker(AbstractViewPointTracker):
         self.model = resize_model(self.model, height, width, self.device, self.max_resolution)
         model_h, model_w = (int(value) for value in self.model.resolution)
         video = torch.stack([
-            frame.detach().clamp(0, 1).to(device=self.device, dtype=torch.float32)
+            resize_frame(
+                frame.detach().clamp(0, 1).to(device=self.device, dtype=torch.float32),
+                model_h,
+                model_w,
+            )
             for frame in frames
         ], dim=0).unsqueeze(0)
-        video = resize_video(video, model_h, model_w)
         query_xy = points.to(device=self.device, dtype=torch.float32)
         query_xy = query_xy * query_xy.new_tensor([
             (model_w - 1) / (width - 1),
