@@ -61,8 +61,8 @@ def triangulate(
     Returns:
         points: ``(V, 3)`` — triangulated 3D positions for the *V*
             valid points only (``V = valid_mask.sum()``).
-        errors: ``(V, 2*S)`` — per-valid-point weighted algebraic
-            residual from the DLT system.
+        errors: ``(V, S, 2)`` — per-valid-point weighted algebraic
+            residual from the DLT system, one ``(x, y)`` pair per camera.
         valid_mask: ``(K,)`` — boolean mask indicating which of
             the *K* input points were successfully triangulated.
     """
@@ -91,7 +91,7 @@ def triangulate(
     if not torch.any(valid):
         return (
             equation_matrix.new_empty((0, 3)),
-            equation_matrix.new_empty((0, 2 * S)),
+            equation_matrix.new_empty((0, S, 2)),
             valid,
         )
 

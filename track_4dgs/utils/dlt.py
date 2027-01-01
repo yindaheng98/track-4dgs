@@ -45,7 +45,8 @@ def weighted_dlt(
 
     Returns:
         points: ``(B, 3)`` triangulated 3D points.
-        errors: ``(B, 2*S)`` weighted algebraic residuals.
+        errors: ``(B, S, 2)`` weighted algebraic residuals, one ``(x, y)``
+            pair per camera.
         valid: ``(B,)`` mask for finite solutions with valid homogeneous scale.
     """
     assert equations.ndim == 4 and equations.shape[-2:] == (2, 4)
@@ -60,12 +61,12 @@ def weighted_dlt(
     denominator = p_hom[:, 3:4]
     normalized_hom = p_hom / denominator
     points = normalized_hom[:, :3]
-    errors = torch.einsum("bi,bji->bj", normalized_hom, equation_matrix)
+    errors = torch.einsum("bi,bji->bj", normalized_hom, equation_matrix).reshape(B, S, 2)
     valid = (
         (denominator[:, 0].abs() > eps)
         & torch.isfinite(points).all(dim=-1)
-        & torch.isfinite(errors).all(dim=-1)
+        & torch.isfinite(errors).flatten(1).all(dim=-1)
     )
     points = torch.where(valid[:, None], points, torch.zeros_like(points))
-    errors = torch.where(valid[:, None], errors, torch.zeros_like(errors))
+    errors = torch.where(valid[:, None, None], errors, torch.zeros_like(errors))
     return points, errors, valid

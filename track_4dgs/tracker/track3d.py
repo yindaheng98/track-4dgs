@@ -16,9 +16,9 @@ class Track3DFrame:
     """Triangulated points for one frame.
 
     ``points`` is ``[N, 3]`` world coordinates. Invalid points are NaN.
-    ``errors`` is ``[N, 2*S]`` solver residual. Invalid residuals are positive
-    infinity. ``valid_mask`` is ``[N]`` bool validity from the triangulation
-    solve.
+    ``errors`` is ``[N, S, C]`` solver residual. Invalid residuals are
+    positive infinity. ``valid_mask`` is ``[N]`` bool validity from the
+    triangulation solve.
     """
 
     points: torch.Tensor
@@ -30,8 +30,8 @@ class Track3DFrame:
             raise ValueError("Track3DFrame.points must have shape [N, 3]")
         if not torch.is_floating_point(self.points):
             raise TypeError("Track3DFrame.points must be a floating point tensor")
-        if self.errors.ndim != 2:
-            raise ValueError("Track3DFrame.errors must have shape [N, 2*S]")
+        if self.errors.ndim != 3:
+            raise ValueError("Track3DFrame.errors must have shape [N, S, C]")
         if self.errors.shape[0] != self.points.shape[0]:
             raise ValueError("Track3DFrame.errors must match Track3DFrame.points first dimension")
         if not torch.is_floating_point(self.errors):
@@ -158,7 +158,7 @@ class Track3D:
     """Triangulated query locations over a frame sequence.
 
     ``points`` is ``[D, N, 3]`` world coordinates. Invalid points are NaN.
-    ``errors`` is ``[D, N, 2*S]`` solver residual. Invalid residuals are
+    ``errors`` is ``[D, N, S, C]`` solver residual. Invalid residuals are
     positive infinity. ``valid_mask`` is ``[D, N]`` bool validity from the
     triangulation solve.
     """
@@ -172,8 +172,8 @@ class Track3D:
             raise ValueError("Track3D.points must have shape [D, N, 3]")
         if not torch.is_floating_point(self.points):
             raise TypeError("Track3D.points must be a floating point tensor")
-        if self.errors.ndim != 3:
-            raise ValueError("Track3D.errors must have shape [D, N, 2*S]")
+        if self.errors.ndim != 4:
+            raise ValueError("Track3D.errors must have shape [D, N, S, C]")
         if self.errors.shape[:2] != self.points.shape[:2]:
             raise ValueError("Track3D.errors must match Track3D.points first two dimensions")
         if not torch.is_floating_point(self.errors):
@@ -225,7 +225,7 @@ class Track3D:
 
         ``frames`` is a sequence of :class:`Track3DFrame`. Returns a
         :class:`Track3D` with ``points`` ``[D, N, 3]``, ``errors``
-        ``[D, N, 2*S]``, and ``valid_mask`` ``[D, N]``.
+        ``[D, N, S, C]``, and ``valid_mask`` ``[D, N]``.
         """
         if len(frames) == 0:
             raise ValueError("frames must not be empty")
@@ -297,7 +297,7 @@ class Track3D:
         """Store world points ``xyz``.
 
         ``xyz`` is ``[D, N, 3]``. ``points`` is ``xyz``. ``valid_mask`` is
-        all true. ``errors`` is zeros ``[D, N, 0]``.
+        all true. ``errors`` is zeros ``[D, N, 0, 0]``.
         """
         if xyz.ndim != 3 or xyz.shape[-1] != 3:
             raise ValueError("xyz must have shape [D, N, 3]")
@@ -306,6 +306,6 @@ class Track3D:
         n_frames, n_points, _ = xyz.shape
         return cls(
             points=xyz,
-            errors=xyz.new_zeros((n_frames, n_points, 0)),
+            errors=xyz.new_zeros((n_frames, n_points, 0, 0)),
             valid_mask=torch.ones((n_frames, n_points), dtype=torch.bool, device=xyz.device),
         )

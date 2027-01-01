@@ -41,8 +41,8 @@ def triangulate_ls(
     Returns:
         points: ``(V, 3)`` — triangulated 3D positions for the *V*
             valid points only (``V = valid_mask.sum()``).
-        errors: ``(V, 2*S)`` — weighted algebraic residual ``B X + c``
-            for every equation and valid point.
+        errors: ``(V, S, 2)`` — weighted algebraic residual ``B X + c``
+            for every equation and valid point, one ``(x, y)`` pair per camera.
         valid_mask: ``(K,)`` — boolean mask indicating which of
             the *K* input points were successfully triangulated.
     """
@@ -60,7 +60,7 @@ def triangulate_ls(
         valid = torch.zeros(K, dtype=torch.bool, device=coords.device)
         return (
             coords.new_empty((0, 3)),
-            coords.new_empty((0, 0)),
+            coords.new_empty((0, 0, 2)),
             valid,
         )
 
@@ -102,14 +102,14 @@ def triangulate_ls(
     if not torch.any(valid):
         return (
             B.new_empty((0, 3)),
-            B.new_empty((0, 2 * S)),
+            B.new_empty((0, S, 2)),
             valid,
         )
 
     points = torch.linalg.lstsq(B[valid], -c[valid]).solution.squeeze(-1)
-    errors = (B[valid] @ points.unsqueeze(-1) + c[valid]).squeeze(-1)
+    errors = (B[valid] @ points.unsqueeze(-1) + c[valid]).squeeze(-1).reshape(-1, S, 2)
 
-    finite = torch.isfinite(points).all(dim=-1) & torch.isfinite(errors).all(dim=-1)
+    finite = torch.isfinite(points).all(dim=-1) & torch.isfinite(errors).flatten(1).all(dim=-1)
     if not torch.all(finite):
         valid_indices = valid.nonzero(as_tuple=False).squeeze(-1)
         valid[valid_indices[~finite]] = False

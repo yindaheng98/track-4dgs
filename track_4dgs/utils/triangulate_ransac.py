@@ -53,8 +53,8 @@ def triangulate_ransac(
 
     Returns:
         points: ``(V, 3)`` final differentiable inlier-only DLT estimates.
-        residual: ``(V, 2*S)`` weighted algebraic residuals, with zero entries
-            for excluded views.
+        residual: ``(V, S, 2)`` weighted algebraic residuals, with zero
+            ``(x, y)`` pairs for excluded views.
         valid: ``(K,)`` final DLT validity mask.
     """
     assert coords.ndim == 3 and coords.shape[-1] == 2
