@@ -5,6 +5,7 @@ import torch
 from gaussian_splatting.dataset import CameraDataset
 from tqdm import tqdm
 
+from ..utils import ViewCameraDataset, ViewImageDataset
 from .tracker import AbstractPointTracker, Query, Track
 
 
@@ -20,20 +21,13 @@ class AbstractViewPointTracker(AbstractPointTracker):
             frames: Sequence[CameraDataset]) -> Sequence[Track]:
         view_tracks = []
         for view_idx in tqdm(range(query.points.shape[0]), desc="Tracking views", position=self.tqdm_position, leave=self.tqdm_leave, dynamic_ncols=True):
-            views = []
-            for dataset in frames:
-                camera = dataset[view_idx]
-                if camera.ground_truth_image is None:
-                    raise ValueError("Point tracking requires cameras with loaded ground_truth_image tensors")
-                if camera.ground_truth_image.ndim != 3:
-                    raise ValueError("frames entries must have shape [C, H, W]")
-                views.append(camera.ground_truth_image)
+            images = ViewImageDataset(ViewCameraDataset(list(frames), view_idx))
 
             points = query.points[view_idx]
             frame_indices = query.frame_indices[view_idx]
             valid = query.in_image[view_idx]
 
-            n_frames = len(views)
+            n_frames = len(images)
             result_points = points.unsqueeze(0).expand(n_frames, -1, -1).clone()
             result_visibility = points.new_zeros((n_frames, points.shape[0]))
             result_confidence = points.new_zeros((n_frames, points.shape[0]))
@@ -43,7 +37,7 @@ class AbstractViewPointTracker(AbstractPointTracker):
                 track = self.track_view(
                     points[valid],
                     frame_indices[valid],
-                    views,
+                    images,
                 )
                 result_points[:, valid] = track.points
                 result_visibility[:, valid] = track.visibility
@@ -63,9 +57,11 @@ class AbstractViewPointTracker(AbstractPointTracker):
             self,
             points: torch.Tensor,
             frame_indices: torch.Tensor,
-            frames: Sequence[torch.Tensor]) -> Track:
+            frames: ViewImageDataset) -> Track:
         """Track query points through ``frames`` for one view.
 
+        ``frames`` is a :class:`~track_4dgs.utils.ViewImageDataset` of RGB
+        images ``[C, H, W]``. Each image is read when that frame is indexed.
         Implementations should return a :class:`Track` whose ``points`` tensor
         has shape ``[len(frames), points.shape[0], 2]`` and whose
         ``visibility`` / ``confidence`` / ``mask`` tensors have shape
